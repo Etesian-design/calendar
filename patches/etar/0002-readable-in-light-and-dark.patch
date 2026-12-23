@@ -1,0 +1,196 @@
+diff --git a/app/src/main/java/com/android/calendar/alerts/AlertAdapter.java b/app/src/main/java/com/android/calendar/alerts/AlertAdapter.java
+index 6d13400..ce8239f 100644
+--- a/app/src/main/java/com/android/calendar/alerts/AlertAdapter.java
++++ b/app/src/main/java/com/android/calendar/alerts/AlertAdapter.java
+@@ -37,7 +37,6 @@ import ws.xsoh.etar.R;
+ public class AlertAdapter extends ResourceCursorAdapter {
+ 
+     private static AlertActivity alertActivity;
+-    private static boolean mFirstTime = true;
+     private static int mTitleColor;
+     private static int mOtherColor; // non-title fields
+     private static int mPastEventColor;
+@@ -54,12 +53,10 @@ public class AlertAdapter extends ResourceCursorAdapter {
+         TextView titleView = (TextView) view.findViewById(R.id.event_title);
+         TextView whenView = (TextView) view.findViewById(R.id.when);
+         TextView whereView = (TextView) view.findViewById(R.id.where);
+-        if (mFirstTime) {
+-            mPastEventColor = res.getColor(R.color.alert_past_event);
+-            mTitleColor = res.getColor(R.color.alert_event_title);
+-            mOtherColor = res.getColor(R.color.alert_event_other);
+-            mFirstTime = false;
+-        }
++        // Read each time: they differ between the light and the dark dialog
++        mPastEventColor = res.getColor(R.color.alert_past_event);
++        mTitleColor = res.getColor(R.color.alert_event_title);
++        mOtherColor = res.getColor(R.color.alert_event_other);
+ 
+         if (endMillis < System.currentTimeMillis()) {
+             titleView.setTextColor(mPastEventColor);
+diff --git a/app/src/main/java/com/android/calendar/theme/DynamicTheme.kt b/app/src/main/java/com/android/calendar/theme/DynamicTheme.kt
+index 0b333af..9e9c255 100644
+--- a/app/src/main/java/com/android/calendar/theme/DynamicTheme.kt
++++ b/app/src/main/java/com/android/calendar/theme/DynamicTheme.kt
+@@ -126,6 +126,25 @@ fun getWidgetBackgroundStyle(context: Context): Int {
+     }
+ }
+ 
++/**
++ * [getWidgetBackgroundStyle] as a colour. A launcher looks a resource up in the phone's light or dark
++ * mode, which need not be the app's: the background then goes missing under the app's text colours.
++ */
++fun getWidgetBackgroundColor(context: Context): Int =
++    getAppColor(context, getWidgetBackgroundStyle(context))
++
++/** A colour resource in the app's own light or dark, whatever the phone is in. */
++fun getAppColor(context: Context, id: Int): Int = inAppMode(context).getColor(id)
++
++private fun inAppMode(context: Context): Context {
++    val dark = EtesianTheme.isDark(context)
++    if (isSystemInDarkTheme(context) == dark) return context
++    val config = Configuration(context.resources.configuration)
++    config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
++        (if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
++    return context.createConfigurationContext(config)
++}
++
+ fun getPrimaryColor(context: Context?): String {
+     // N9 ROM: never use wallpaper (Monet) colours; colorPrimary is the static N9 blue.
+     return TEAL
+@@ -146,7 +165,7 @@ fun getColor(context: Context, id: String?): Int {
+     // application, but not for the resources. This is to find the package name of a known
+     // resource to know what package to lookup the colors in.
+     val packageName = res.getResourcePackageName(R.string.app_label)
+-    return res.getColor(res.getIdentifier(id + suffix, "color", packageName))
++    return getAppColor(context, res.getIdentifier(id + suffix, "color", packageName))
+ }
+ 
+ fun getDrawableId(context: Context, id: String?): Int {
+diff --git a/app/src/main/java/com/android/calendar/widget/BaseGridWidgetProvider.java b/app/src/main/java/com/android/calendar/widget/BaseGridWidgetProvider.java
+index 662187a..e5a95f5 100644
+--- a/app/src/main/java/com/android/calendar/widget/BaseGridWidgetProvider.java
++++ b/app/src/main/java/com/android/calendar/widget/BaseGridWidgetProvider.java
+@@ -240,7 +240,7 @@ abstract class BaseGridWidgetProvider extends AppWidgetProvider {
+         String[] dowLabels = Utils.getDayOfWeekLabels(firstDayOfWeek);
+ 
+         int headerColor = DynamicThemeKt.getColorId(DynamicThemeKt.getPrimaryColor(context));
+-        int backgroundColor = DynamicThemeKt.getWidgetBackgroundStyle(context);
++        int backgroundColor = DynamicThemeKt.getWidgetBackgroundColor(context);
+         int dowTextColor = DynamicThemeKt.getColor(context, "month_day_names_color");
+ 
+         int[] dowIds = getDowViewIds();
+@@ -257,7 +257,7 @@ abstract class BaseGridWidgetProvider extends AppWidgetProvider {
+             RemoteViews views = new RemoteViews(context.getPackageName(), getWidgetLayoutId());
+ 
+             views.setInt(getHeaderViewId(), "setBackgroundResource", headerColor);
+-            views.setInt(getBackgroundViewId(), "setBackgroundResource", backgroundColor);
++            views.setInt(getBackgroundViewId(), "setBackgroundColor", backgroundColor);
+ 
+             views.setTextViewText(getTitleViewId(), title);
+ 
+diff --git a/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetProvider.java b/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetProvider.java
+index bd7e201..d79dc2f 100644
+--- a/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetProvider.java
++++ b/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetProvider.java
+@@ -231,8 +231,8 @@ public class CalendarAppWidgetProvider extends AppWidgetProvider {
+             views.setInt(R.id.header, "setBackgroundResource", headerColor);
+ 
+             // Set widget background color based on chosen app theme
+-            int backgroundColor = DynamicThemeKt.getWidgetBackgroundStyle(context);
+-            views.setInt(R.id.widget_background, "setBackgroundResource", backgroundColor);
++            int backgroundColor = DynamicThemeKt.getWidgetBackgroundColor(context);
++            views.setInt(R.id.widget_background, "setBackgroundColor", backgroundColor);
+ 
+             // Attach to list of events
+             views.setRemoteAdapter(R.id.events_list, updateIntent);
+diff --git a/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetService.java b/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetService.java
+index fbf4f25..de095ed 100644
+--- a/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetService.java
++++ b/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetService.java
+@@ -329,11 +329,12 @@ public class CalendarAppWidgetService extends RemoteViewsService {
+ 
+                 final long now = System.currentTimeMillis();
+                 if (!eventInfo.allDay && eventInfo.start <= now && now <= eventInfo.end) {
+-                    int past_bg_color = R.color.agenda_past_days_bar_background_color;
+-                    views.setInt(R.id.widget_row, "setBackgroundResource", past_bg_color);
++                    int past_bg_color = DynamicThemeKt.getAppColor(
++                            mContext, R.color.agenda_past_days_bar_background_color);
++                    views.setInt(R.id.widget_row, "setBackgroundColor", past_bg_color);
+                 } else {
+-                    int future_bg_color = DynamicThemeKt.getWidgetBackgroundStyle(mContext);
+-                    views.setInt(R.id.widget_row, "setBackgroundResource", future_bg_color);
++                    int future_bg_color = DynamicThemeKt.getWidgetBackgroundColor(mContext);
++                    views.setInt(R.id.widget_row, "setBackgroundColor", future_bg_color);
+                 }
+ 
+                 if (!eventInfo.allDay) {
+diff --git a/app/src/main/res/layout/alert_item.xml b/app/src/main/res/layout/alert_item.xml
+index 79563f1..2494e6e 100644
+--- a/app/src/main/res/layout/alert_item.xml
++++ b/app/src/main/res/layout/alert_item.xml
+@@ -69,6 +69,7 @@
+             android:layout_gravity="center_vertical"
+             android:layout_marginLeft="5dip"
+             android:src="@drawable/ic_repeat_dark"
++            android:tint="@color/alert_event_other"
+             android:focusable="false"
+             android:clickable="false" />
+     </LinearLayout>
+diff --git a/app/src/main/res/values-night/colors.xml b/app/src/main/res/values-night/colors.xml
+index 6e64fad..3efc185 100644
+--- a/app/src/main/res/values-night/colors.xml
++++ b/app/src/main/res/values-night/colors.xml
+@@ -68,5 +68,14 @@
+     <color name="spinner_privacy_popupBackground">#1E1E1E</color>
+     <color name="recurrence_picker_background">#ff1e1e1e</color>
+     <color name="divider_select_calendars">#33FFFFFF</color>
++    <color name="alert_event_title">#FFFFFFFF</color>
++    <color name="alert_event_other">#FFB0B0B0</color>
++    <color name="alert_past_event">#FF8A8A8A</color>
++    <color name="agenda_item_declined_color">#66FFFFFF</color>
++    <color name="agenda_item_where_declined_text_color">#66FFFFFF</color>
++    <color name="month_event_extra_color">#FFB0B0B0</color>
++    <color name="month_event_other_color">#FFB0B0B0</color>
++    <color name="month_mini_day_number">#FFFFFFFF</color>
++    <color name="calendar_secondary_visible">#FFB0B0B0</color>
+ 
+ </resources>
+diff --git a/app/src/main/res/values/colors.xml b/app/src/main/res/values/colors.xml
+index c69cb9e..4ae187c 100644
+--- a/app/src/main/res/values/colors.xml
++++ b/app/src/main/res/values/colors.xml
+@@ -172,9 +172,9 @@
+ 
+     <color name="text_shadow_color">#4D000000</color>
+ 
+-    <color name="alert_event_title">#FFFFFFFF</color>
+-    <color name="alert_event_other">#FF999999</color>
+-    <color name="alert_past_event">#8F999999</color>
++    <color name="alert_event_title">#FF191919</color>
++    <color name="alert_event_other">#FF666666</color>
++    <color name="alert_past_event">#FF8A8A8A</color>
+ 
+     <color name="appwidget_row_in_progress">#6633b5e5</color>
+ 
+@@ -192,7 +192,7 @@
+     <color name="appwidget_title">#ffffffff</color>
+     <color name="appwidget_when">#ffffffff</color>
+     <color name="appwidget_where">#ffffffff</color>
+-    <color name="appwidget_no_events">#ffffffff</color>
++    <color name="appwidget_no_events">#ff676767</color>
+     <color name="appwidget_scrollbar">#99A5A5A5</color>
+ 
+     <color name="recurrence_picker_background">#fff4f4f4</color>
+diff --git a/app/src/main/res/xml-v26/general_preferences.xml b/app/src/main/res/xml-v26/general_preferences.xml
+index e5d3417..3e74ab5 100644
+--- a/app/src/main/res/xml-v26/general_preferences.xml
++++ b/app/src/main/res/xml-v26/general_preferences.xml
+@@ -33,7 +33,7 @@
+             app:title="@string/preferences_real_event_colors" />
+         <ListPreference
+             app:key="preferences_default_start"
+-            app:defaultValue="-2"
++            app:defaultValue="4"
+             app:title="@string/default_start_title"
+             app:entries="@array/default_start_entries"
+             app:entryValues="@array/default_start_values" />
