@@ -1,0 +1,112 @@
+diff --git a/app/src/main/java/com/android/calendar/alerts/AlertService.java b/app/src/main/java/com/android/calendar/alerts/AlertService.java
+index 6dcdbb4..270fa17 100644
+--- a/app/src/main/java/com/android/calendar/alerts/AlertService.java
++++ b/app/src/main/java/com/android/calendar/alerts/AlertService.java
+@@ -854,12 +854,8 @@ public class AlertService {
+             }
+         }
+ 
+-        if (providerReminder ||
+-                action.equals(Intent.ACTION_PROVIDER_CHANGED) ||
+-                action.equals(android.provider.CalendarContract.ACTION_EVENT_REMINDER) ||
+-                (action.equals(AlertReceiver.EVENT_REMINDER_APP_ACTION) &&
+-                !Boolean.TRUE.equals(sReceivedProviderReminderBroadcast)) ||
+-                action.equals(Intent.ACTION_LOCALE_CHANGED)) {
++        if (ReminderActions.updatesReminders(action,
++                Boolean.TRUE.equals(sReceivedProviderReminderBroadcast))) {
+ 
+             // b/7652098: Add a delay after the provider-changed event before refreshing
+             // notifications to help issue with the unbundled app installed on HTC having
+diff --git a/app/src/main/java/com/android/calendar/alerts/AlertUtils.java b/app/src/main/java/com/android/calendar/alerts/AlertUtils.java
+index 1a5f3fb..9c830c3 100644
+--- a/app/src/main/java/com/android/calendar/alerts/AlertUtils.java
++++ b/app/src/main/java/com/android/calendar/alerts/AlertUtils.java
+@@ -109,7 +109,14 @@ public class AlertUtils {
+      */
+     public static void scheduleAlarm(Context context, AlarmManagerInterface manager,
+             long alarmTime) {
+-        scheduleAlarmHelper(context, manager, alarmTime, false);
++        scheduleAlarmHelper(context, manager, alarmTime, false,
++                AlertReceiver.EVENT_REMINDER_APP_ACTION);
++    }
++
++    /** Like scheduleAlarm, for a snoozed reminder: it is shown on every phone when it is due. */
++    static void scheduleSnoozedAlarm(Context context, AlarmManagerInterface manager,
++            long alarmTime) {
++        scheduleAlarmHelper(context, manager, alarmTime, false, ReminderActions.SNOOZED_REMINDER);
+     }
+ 
+     /**
+@@ -118,13 +125,14 @@ public class AlertUtils {
+      */
+     static void scheduleNextNotificationRefresh(Context context, AlarmManagerInterface manager,
+             long alarmTime) {
+-        scheduleAlarmHelper(context, manager, alarmTime, true);
++        scheduleAlarmHelper(context, manager, alarmTime, true,
++                AlertReceiver.EVENT_REMINDER_APP_ACTION);
+     }
+ 
+     private static void scheduleAlarmHelper(Context context, AlarmManagerInterface manager,
+-            long alarmTime, boolean quietUpdate) {
++            long alarmTime, boolean quietUpdate, String action) {
+         int alarmType = AlarmManager.RTC_WAKEUP;
+-        Intent intent = new Intent(AlertReceiver.EVENT_REMINDER_APP_ACTION);
++        Intent intent = new Intent(action);
+         intent.setClass(context, AlertReceiver.class);
+         if (quietUpdate) {
+             alarmType = AlarmManager.RTC;
+diff --git a/app/src/main/java/com/android/calendar/alerts/ReminderActions.java b/app/src/main/java/com/android/calendar/alerts/ReminderActions.java
+new file mode 100644
+index 0000000..bf34751
+--- /dev/null
++++ b/app/src/main/java/com/android/calendar/alerts/ReminderActions.java
+@@ -0,0 +1,36 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Etesian
++ * SPDX-License-Identifier: GPL-3.0-only
++ */
++package com.android.calendar.alerts;
++
++import android.content.Intent;
++import android.provider.CalendarContract;
++
++/** Which of the actions that reach {@link AlertService} bring the reminders up to date. */
++final class ReminderActions {
++    /** The alarm of a snoozed reminder. Only this app sets it: the calendar storage does not. */
++    static final String SNOOZED_REMINDER = "snoozedReminder";
++
++    private ReminderActions() {
++    }
++
++    /**
++     * @param storageReminds whether the calendar storage was ever seen to announce reminders. The
++     *                       app's own alarm for the next event is then one too many: it would cut
++     *                       the sound of the reminder already shown.
++     */
++    static boolean updatesReminders(String action, boolean storageReminds) {
++        switch (action) {
++            case CalendarContract.ACTION_EVENT_REMINDER:
++            case Intent.ACTION_PROVIDER_CHANGED:
++            case Intent.ACTION_LOCALE_CHANGED:
++            case SNOOZED_REMINDER:
++                return true;
++            case AlertReceiver.EVENT_REMINDER_APP_ACTION:
++                return !storageReminds;
++            default:
++                return false;
++        }
++    }
++}
+diff --git a/app/src/main/java/com/android/calendar/alerts/SnoozeAlarmsService.java b/app/src/main/java/com/android/calendar/alerts/SnoozeAlarmsService.java
+index 47f069f..39b8a5a 100644
+--- a/app/src/main/java/com/android/calendar/alerts/SnoozeAlarmsService.java
++++ b/app/src/main/java/com/android/calendar/alerts/SnoozeAlarmsService.java
+@@ -72,7 +72,7 @@ public class SnoozeAlarmsService extends IntentService {
+             ContentValues values = AlertUtils.makeContentValues(eventId, eventStart, eventEnd,
+                     alarmTime, 0);
+             getContentResolver().insert(CalendarAlerts.CONTENT_URI, values);
+-            AlertUtils.scheduleAlarm(SnoozeAlarmsService.this, AlertUtils.createAlarmManager(this),
++            AlertUtils.scheduleSnoozedAlarm(this, AlertUtils.createAlarmManager(this),
+                     alarmTime);
+         }
+         AlertService.updateAlertNotification(this);
