@@ -1,0 +1,314 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 2862bf7..904b74e 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -30,7 +30,10 @@
+     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
++    <!-- Standalone: held by calendars and clocks without asking; SCHEDULE_EXACT_ALARM is refused to
++         ordinary apps from Android 14 until the user finds the switch -->
++    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
++    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ 
+@@ -262,6 +265,10 @@
+             <intent-filter>
+                 <action android:name="android.intent.action.LOCALE_CHANGED" />
+             </intent-filter>
++            <!-- Standalone: alarms set by an app are gone after a restart -->
++            <intent-filter>
++                <action android:name="android.intent.action.BOOT_COMPLETED" />
++            </intent-filter>
+             <intent-filter>
+                 <action android:name="android.intent.action.PROVIDER_CHANGED"/>
+                 <data android:scheme="content"/>
+diff --git a/app/src/main/java/com/android/calendar/AllInOneActivity.java b/app/src/main/java/com/android/calendar/AllInOneActivity.java
+index b02ae72..6a910f8 100644
+--- a/app/src/main/java/com/android/calendar/AllInOneActivity.java
++++ b/app/src/main/java/com/android/calendar/AllInOneActivity.java
+@@ -489,6 +489,10 @@ public class AllInOneActivity extends AbstractCalendarActivity implements EventH
+ 
+                     // permission was granted, yay!
+ 
++                    // Standalone: the views were made without it, and so were the channels
++                    mUpdateOnResume = true;
++                    AlertService.createChannels(this);
++
+                     // Check and ask to disable battery optimizations
+                     checkAndRequestDisablingDoze();
+ 
+@@ -761,14 +765,6 @@ public class AllInOneActivity extends AbstractCalendarActivity implements EventH
+         mController.registerFirstEventHandler(HANDLER_KEY, this);
+         mOnSaveInstanceStateCalled = false;
+ 
+-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+-            if (!Utils.canScheduleAlarms(this)) {
+-                Intent intent = new Intent();
+-                intent.setAction(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+-                startActivity(intent);
+-            }
+-        }
+-
+         if (!Utils.isCalendarPermissionGranted(this, true)) {
+             //If permission is not granted then just return.
+             Log.d(TAG, "Manifest.permission.READ_CALENDAR is not granted");
+diff --git a/app/src/main/java/com/android/calendar/CalendarPermissions.java b/app/src/main/java/com/android/calendar/CalendarPermissions.java
+new file mode 100644
+index 0000000..fe6d716
+--- /dev/null
++++ b/app/src/main/java/com/android/calendar/CalendarPermissions.java
+@@ -0,0 +1,77 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Etesian
++ * SPDX-License-Identifier: GPL-3.0-only
++ */
++package com.android.calendar;
++
++import android.Manifest;
++import android.app.Activity;
++import android.content.pm.PackageManager;
++import android.widget.Toast;
++
++import androidx.core.app.ActivityCompat;
++import androidx.core.content.ContextCompat;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.function.Predicate;
++
++import ws.xsoh.etar.R;
++
++/**
++ * Standalone: on a ROM the calendar holds its permissions from the start. An ordinary app is given
++ * them by the user, and other apps can open an event or a new event before it was ever started.
++ */
++public final class CalendarPermissions {
++    private static final int REQUEST_CODE = 41;
++
++    private CalendarPermissions() {
++    }
++
++    /** What still has to be asked for; empty when the calendar can be read and written. */
++    static List<String> missing(Predicate<String> granted) {
++        List<String> missing = new ArrayList<>();
++        for (String permission : new String[] {
++                Manifest.permission.WRITE_CALENDAR, Manifest.permission.READ_CALENDAR}) {
++            if (!granted.test(permission)) {
++                missing.add(permission);
++            }
++        }
++        // Reminders need this one, but events open without it, so it never causes a question alone
++        if (!missing.isEmpty() && !granted.test(Manifest.permission.POST_NOTIFICATIONS)) {
++            missing.add(Manifest.permission.POST_NOTIFICATIONS);
++        }
++        return missing;
++    }
++
++    /** True when the calendar can be used. Otherwise asks for it; the answer comes to onResult. */
++    public static boolean grantedOrAsk(Activity activity) {
++        List<String> missing = missing(permission -> isGranted(activity, permission));
++        if (missing.isEmpty()) {
++            return true;
++        }
++        ActivityCompat.requestPermissions(activity, missing.toArray(new String[0]), REQUEST_CODE);
++        return false;
++    }
++
++    /** Starts the activity over with the permission, or closes it without. */
++    public static void onResult(Activity activity, int requestCode, int[] grantResults) {
++        // No results: the activity was made again while the question is still on the screen
++        if (requestCode != REQUEST_CODE || grantResults.length == 0) {
++            return;
++        }
++        if (isGranted(activity, Manifest.permission.READ_CALENDAR)
++                && isGranted(activity, Manifest.permission.WRITE_CALENDAR)) {
++            activity.recreate();
++        } else {
++            Toast.makeText(activity, R.string.user_rejected_calendar_write_permission_lineage,
++                    Toast.LENGTH_LONG).show();
++            activity.finish();
++        }
++    }
++
++    private static boolean isGranted(Activity activity, String permission) {
++        return ContextCompat.checkSelfPermission(activity, permission)
++                == PackageManager.PERMISSION_GRANTED;
++    }
++}
+diff --git a/app/src/main/java/com/android/calendar/EventInfoActivity.java b/app/src/main/java/com/android/calendar/EventInfoActivity.java
+index 4fe362a..655935f 100644
+--- a/app/src/main/java/com/android/calendar/EventInfoActivity.java
++++ b/app/src/main/java/com/android/calendar/EventInfoActivity.java
+@@ -83,7 +83,8 @@ public class EventInfoActivity extends AppCompatActivity {
+         boolean isDialog = false;
+         ArrayList<ReminderEntry> reminders = null;
+ 
+-        if (icicle != null) {
++        // Standalone: nothing was saved while the calendar permission was being asked for
++        if (icicle != null && icicle.containsKey(EventInfoFragment.BUNDLE_KEY_EVENT_ID)) {
+             mEventId = icicle.getLong(EventInfoFragment.BUNDLE_KEY_EVENT_ID);
+             mStartMillis = icicle.getLong(EventInfoFragment.BUNDLE_KEY_START_MILLIS);
+             mEndMillis = icicle.getLong(EventInfoFragment.BUNDLE_KEY_END_MILLIS);
+@@ -152,6 +153,10 @@ public class EventInfoActivity extends AppCompatActivity {
+         setContentView(R.layout.simple_frame_layout);
+         mEtesianStyle = EtesianTheme.applyBackground(this);
+ 
++        if (!CalendarPermissions.grantedOrAsk(this)) {
++            return;
++        }
++
+         // Get the fragment if exists
+         mInfoFragment = (EventInfoFragment)
+                 getSupportFragmentManager().findFragmentById(R.id.main_frame);
+@@ -194,8 +199,18 @@ public class EventInfoActivity extends AppCompatActivity {
+         if (EtesianTheme.recreateIfChanged(this, mEtesianStyle)) {
+             return;
+         }
+-        getContentResolver().registerContentObserver(CalendarContract.Events.CONTENT_URI,
+-                true, mObserver);
++        // Standalone: the system throws when this is asked for without the permission
++        if (Utils.isCalendarPermissionGranted(this, false)) {
++            getContentResolver().registerContentObserver(CalendarContract.Events.CONTENT_URI,
++                    true, mObserver);
++        }
++    }
++
++    @Override
++    public void onRequestPermissionsResult(int requestCode, String[] permissions,
++            int[] grantResults) {
++        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
++        CalendarPermissions.onResult(this, requestCode, grantResults);
+     }
+ 
+     @Override
+diff --git a/app/src/main/java/com/android/calendar/ImportActivity.java b/app/src/main/java/com/android/calendar/ImportActivity.java
+index a8ad074..da69f78 100644
+--- a/app/src/main/java/com/android/calendar/ImportActivity.java
++++ b/app/src/main/java/com/android/calendar/ImportActivity.java
+@@ -123,6 +123,8 @@ public class ImportActivity extends Activity {
+ 
+         Intent calIntent = new Intent(Intent.ACTION_INSERT);
+         calIntent.setType("vnd.android.cursor.item/event");
++        // Standalone: the phone may have another calendar that answers this
++        calIntent.setClass(this, EditEventActivity.class);
+ 
+         LinkedList<VEvent> events = calendar.getAllEvents();
+         if (events == null) {
+diff --git a/app/src/main/java/com/android/calendar/alerts/AlertService.java b/app/src/main/java/com/android/calendar/alerts/AlertService.java
+index 6dcdbb4..e9a8789 100644
+--- a/app/src/main/java/com/android/calendar/alerts/AlertService.java
++++ b/app/src/main/java/com/android/calendar/alerts/AlertService.java
+@@ -873,7 +873,8 @@ public class AlertService {
+             }
+ 
+             updateAlertNotification(context);
+-        } else if (action.equals(Intent.ACTION_TIME_CHANGED)) {
++        } else if (action.equals(Intent.ACTION_TIME_CHANGED)
++                || action.equals(Intent.ACTION_BOOT_COMPLETED)) {
+             rescheduleAndDisplayTimeChanged(context);
+         } else if (action.equals(AlertReceiver.ACTION_DISMISS_OLD_REMINDERS)) {
+             dismissOldAlerts(context);
+diff --git a/app/src/main/java/com/android/calendar/alerts/AlertWorker.java b/app/src/main/java/com/android/calendar/alerts/AlertWorker.java
+index 37ddeab..4644869 100644
+--- a/app/src/main/java/com/android/calendar/alerts/AlertWorker.java
++++ b/app/src/main/java/com/android/calendar/alerts/AlertWorker.java
+@@ -109,14 +109,16 @@ public class AlertWorker extends ListenableWorker {
+                             performActualWork(completer);
+ 
+                         } catch (Throwable e) {
+-                            Log.e(TAG, "Failed to set worker to foreground or foregrounding was cancelled.", e);
+-                            completer.set(Result.failure());
++                            // Standalone: a phone may refuse an ordinary app the foreground while it is
++                            // in the background. The work is short: do it all the same.
++                            Log.w(TAG, "Not in the foreground, working in the background.", e);
++                            workInBackground(completer);
+                         }
+                     }, mBackgroundExecutor);
+ 
+                 } catch (Throwable e) {
+-                    Log.e(TAG, "Failed to obtain ForegroundInfo. Worker cannot start in foreground.", e);
+-                    completer.set(Result.failure());
++                    Log.w(TAG, "No ForegroundInfo, working in the background.", e);
++                    workInBackground(completer);
+                 }
+             }, mBackgroundExecutor); // Run listener on background executor
+ 
+@@ -136,6 +138,14 @@ public class AlertWorker extends ListenableWorker {
+         return workFuture;
+     }
+ 
++    private void workInBackground(@NonNull CallbackToFutureAdapter.Completer<Result> completer) {
++        if (isStopped()) { // the executor takes no more work
++            completer.set(Result.failure());
++            return;
++        }
++        performActualWork(completer);
++    }
++
+     private void performActualWork(@NonNull CallbackToFutureAdapter.Completer<Result> completer) {
+         mBackgroundExecutor.execute(() -> {
+             if (isStopped()) {
+diff --git a/app/src/main/java/com/android/calendar/event/EditEventActivity.java b/app/src/main/java/com/android/calendar/event/EditEventActivity.java
+index 12ff3e5..290b7bf 100644
+--- a/app/src/main/java/com/android/calendar/event/EditEventActivity.java
++++ b/app/src/main/java/com/android/calendar/event/EditEventActivity.java
+@@ -36,6 +36,7 @@ import com.android.calendar.AbstractCalendarActivity;
+ import com.android.calendar.CalendarController;
+ import com.android.calendar.CalendarController.EventInfo;
+ import com.android.calendar.CalendarEventModel.ReminderEntry;
++import com.android.calendar.CalendarPermissions;
+ import com.android.calendar.Utils;
+ import com.android.calendar.theme.DynamicThemeKt;
+ import com.android.calendar.calendarcommon2.Time;
+@@ -106,7 +107,8 @@ public class EditEventActivity extends AbstractCalendarActivity {
+                     ActionBar.DISPLAY_SHOW_TITLE | ActionBar.DISPLAY_SHOW_CUSTOM);
+         }
+ 
+-        if (mEditFragment == null) {
++        // Standalone: the editor is made once the calendar can be used
++        if (CalendarPermissions.grantedOrAsk(this) && mEditFragment == null) {
+             Intent intent = null;
+             boolean readOnly = false;
+             if (mEventInfo.id == -1) {
+@@ -140,6 +142,13 @@ public class EditEventActivity extends AbstractCalendarActivity {
+         });
+     }
+ 
++    @Override
++    public void onRequestPermissionsResult(int requestCode, String[] permissions,
++            int[] grantResults) {
++        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
++        CalendarPermissions.onResult(this, requestCode, grantResults);
++    }
++
+     @SuppressWarnings("unchecked")
+     private ArrayList<ReminderEntry> getReminderEntriesFromIntent() {
+         Intent intent = getIntent();
+diff --git a/app/src/main/java/com/android/calendar/settings/AddOfflineCalendarDialogFragment.kt b/app/src/main/java/com/android/calendar/settings/AddOfflineCalendarDialogFragment.kt
+index 9d5e170..a37a8ad 100644
+--- a/app/src/main/java/com/android/calendar/settings/AddOfflineCalendarDialogFragment.kt
++++ b/app/src/main/java/com/android/calendar/settings/AddOfflineCalendarDialogFragment.kt
+@@ -26,6 +26,7 @@ import android.text.TextWatcher
+ import android.widget.EditText
+ import androidx.appcompat.app.AlertDialog
+ import androidx.fragment.app.DialogFragment
++import com.android.calendar.Utils
+ import com.android.calendar.persistence.CalendarRepository
+ import com.google.android.material.dialog.MaterialAlertDialogBuilder
+ import com.google.android.material.textfield.TextInputLayout
+@@ -93,6 +94,12 @@ class AddOfflineCalendarDialogFragment : DialogFragment() {
+             return
+         }
+ 
++        // Standalone: the calendar storage refuses this without the permission
++        if (!Utils.isCalendarPermissionGranted(requireContext(), true)) {
++            dismiss()
++            return
++        }
++
+         val repository = CalendarRepository(requireActivity().application)
+         repository.addLocalCalendar(accountName, displayName)
+         dismiss()

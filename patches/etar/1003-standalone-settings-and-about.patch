@@ -1,0 +1,64 @@
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index e2d122e..be0cbd9 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -560,12 +560,12 @@
+     <!-- About dialog strings -->
+     <string name="app_authors" translatable="false">The Etar Project</string>
+     <string name="app_authors_url" translatable="false">https://github.com/Etar-Group/Etar-Calendar/graphs/contributors</string>
+-    <string name="app_changelog" translatable="false">https://github.com/Etar-Group/Etar-Calendar/releases</string>
++    <string name="app_changelog" translatable="false">https://github.com/Etesian-design/calendar/releases</string>
+     <string name="app_copyright">\u00a9 2015-<xliff:g>%1$s</xliff:g> The Etar Project. Portions \u00a9 2005-<xliff:g>%1$s</xliff:g> The Android Open Source Project.</string>
+-    <string name="app_issues_url" translatable="false">https://github.com/Etar-Group/Etar-Calendar/issues</string>
++    <string name="app_issues_url" translatable="false">https://github.com/Etesian-design/calendar/issues</string>
+     <string name="app_license" translatable="false">GPLv3</string>
+     <string name="app_license_url" translatable="false">https://www.gnu.org/licenses/gpl-3.0.html</string>
+-    <string name="app_source_url" translatable="false">https://github.com/Etar-Group/Etar-Calendar</string>
++    <string name="app_source_url" translatable="false">https://github.com/Etesian-design/calendar</string>
+     <string name="authors">Authors</string>
+     <string name="changelog">Changelog</string>
+     <string name="license">License</string>
+diff --git a/app/src/main/res/xml-v26/general_preferences.xml b/app/src/main/res/xml-v26/general_preferences.xml
+index 3e74ab5..369614f 100644
+--- a/app/src/main/res/xml-v26/general_preferences.xml
++++ b/app/src/main/res/xml-v26/general_preferences.xml
+@@ -17,14 +17,17 @@
+ <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:app="http://schemas.android.com/apk/res-auto">
+     <PreferenceCategory app:title="@string/preferences_general_title">
++        <!-- Standalone: the look is Etesian's, these two change nothing -->
+         <ListPreference
+             app:key="pref_theme"
++            app:isPreferenceVisible="false"
+             app:title="@string/preferences_theme"
+             app:entries="@array/pref_theme_entries"
+             app:entryValues="@array/pref_theme_values"
+             app:defaultValue="@string/pref_theme_default" />
+         <SwitchPreference
+             app:key="pref_pure_black_night_mode"
++            app:isPreferenceVisible="false"
+             app:defaultValue="false"
+             app:title="@string/preferences_pure_black_night_mode" />
+         <SwitchPreference
+diff --git a/app/src/main/res/xml/general_preferences.xml b/app/src/main/res/xml/general_preferences.xml
+index e0ea2cd..2baa9ff 100644
+--- a/app/src/main/res/xml/general_preferences.xml
++++ b/app/src/main/res/xml/general_preferences.xml
+@@ -17,14 +17,17 @@
+ <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:app="http://schemas.android.com/apk/res-auto">
+     <PreferenceCategory app:title="@string/preferences_general_title">
++        <!-- Standalone: the look is Etesian's, these two change nothing -->
+         <ListPreference
+             app:key="pref_theme"
++            app:isPreferenceVisible="false"
+             app:title="@string/preferences_theme"
+             app:entries="@array/pref_theme_entries"
+             app:entryValues="@array/pref_theme_values"
+             app:defaultValue="@string/pref_theme_default" />
+         <SwitchPreference
+             app:key="pref_pure_black_night_mode"
++            app:isPreferenceVisible="false"
+             app:defaultValue="false"
+             app:title="@string/preferences_pure_black_night_mode" />
+         <SwitchPreference
