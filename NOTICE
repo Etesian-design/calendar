@@ -1,0 +1,18 @@
+Etesian Calendar
+Etesian, founded by Kyriakos Bompotis.
+
+The build files, scripts and documentation of this repository are licensed under the GNU Affero General Public
+License, version 3 only (AGPL-3.0-only, LICENSE), with the additional terms in ADDITIONAL-TERMS.md (section 7(b)
+attribution, section 7(e) names and logos, the Phorepoc exception).
+
+Under other licences:
+- patches/: changes to Etar, the calendar app of LineageOS, under Etar's licence (GPL-3.0; the parts that come from
+  the Android Open Source Project's Calendar are Apache-2.0);
+- app/src/test/: tests of that code (GPL-3.0-only);
+- the Gradle wrapper (gradlew, gradlew.bat, gradle/wrapper; Apache-2.0).
+
+Fetched at build time and not stored here (upstream.lock names the source and commit): Etar, (c) the Etar Project and
+the Android Open Source Project (GPL-3.0, parts Apache-2.0). The app also includes AndroidX, Material Components,
+Kotlin and its coroutines, and lib-recur with rfc5545-datetime (Apache-2.0), and Etesian's shared UI libraries
+(AGPL-3.0-only, as above). Section 13 of the GPL and of the AGPL allows the two to be combined in one app.
+No Nokia fonts, icons, wallpapers or sounds are included.
