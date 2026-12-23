@@ -1,0 +1,4 @@
+# The upstream sources Etesian Calendar is built from, each at one commit. tools/fetch.sh fetches them into work/
+# and applies patches/<name>/*.patch in order. Nothing of upstream is stored in this repository.
+# name         commit                                    url                                                              [only this folder]
+etar           230b44e20c650e16312e680e68e5b2fd02822b64  https://github.com/LineageOS/android_packages_apps_Etar
