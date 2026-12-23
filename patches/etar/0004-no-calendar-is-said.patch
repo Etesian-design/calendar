@@ -1,0 +1,68 @@
+diff --git a/app/src/main/java/com/android/calendar/event/EditEventFragment.java b/app/src/main/java/com/android/calendar/event/EditEventFragment.java
+index f03012f..1753130 100644
+--- a/app/src/main/java/com/android/calendar/event/EditEventFragment.java
++++ b/app/src/main/java/com/android/calendar/event/EditEventFragment.java
+@@ -594,6 +594,14 @@ public class EditEventFragment extends Fragment implements EventHandler, OnColor
+             mOnDone.run();
+     }
+ 
++    @Override
++    public void onResume() {
++        super.onResume();
++        if (mView != null) {
++            mView.onResume();
++        }
++    }
++
+     @Override
+     public void onDestroy() {
+         if (mView != null) {
+diff --git a/app/src/main/java/com/android/calendar/event/EditEventView.java b/app/src/main/java/com/android/calendar/event/EditEventView.java
+index 4bb1bc6..18d3d34 100644
+--- a/app/src/main/java/com/android/calendar/event/EditEventView.java
++++ b/app/src/main/java/com/android/calendar/event/EditEventView.java
+@@ -177,6 +177,8 @@ public class EditEventView implements View.OnClickListener, DialogInterface.OnCa
+     private int[] mOriginalPadding = new int[4];
+     private ProgressDialog mLoadingCalendarsDialog;
+     private AlertDialog mNoCalendarsDialog;
++    /** There is no calendar to save in, and the user could not be told yet: the page was covered. */
++    private boolean mTellNoCalendars;
+ 
+     private AppCompatActivity mActivity;
+     private EditDoneRunnable mDone;
+@@ -1198,8 +1200,10 @@ public class EditEventView implements View.OnClickListener, DialogInterface.OnCa
+                 mLoadingCalendarsDialog.cancel();
+             }
+             if (!userVisible) {
++                mTellNoCalendars = true;
+                 return;
+             }
++            mTellNoCalendars = false;
+             // Create an error message for the user that, when clicked,
+             // will exit this activity without saving the event.
+             MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(mActivity);
+@@ -1212,6 +1216,7 @@ public class EditEventView implements View.OnClickListener, DialogInterface.OnCa
+             mNoCalendarsDialog = builder.show();
+             return;
+         }
++        mTellNoCalendars = false;
+ 
+         int selection;
+         if (selectedCalendarId != -1) {
+@@ -1242,6 +1247,16 @@ public class EditEventView implements View.OnClickListener, DialogInterface.OnCa
+         }
+     }
+ 
++    /**
++     * The page is in front again. Without this, a permission question over the page while the
++     * calendars were loading hid that there are none, and Save then dropped the event.
++     */
++    public void onResume() {
++        if (mTellNoCalendars) {
++            setCalendarsCursor(mCalendarsCursor, true, -1);
++        }
++    }
++
+     /**
+      * Updates the view based on {@link #mModification} and {@link #mModel}
+      */
