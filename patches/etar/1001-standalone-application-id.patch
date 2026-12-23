@@ -1,0 +1,166 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 5892f69..2862bf7 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -19,7 +19,6 @@
+ -->
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools"
+-    package="org.lineageos.etar"
+     android:installLocation="auto">
+ 
+     <uses-permission android:name="android.permission.GET_ACCOUNTS" />
+@@ -296,7 +295,7 @@
+             android:exported="true">
+             <intent-filter>
+                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+-                <action android:name="com.android.calendar.APPWIDGET_UPDATE" />
++                <action android:name="${applicationId}.APPWIDGET_UPDATE" />
+             </intent-filter>
+             <meta-data android:name="android.appwidget.provider" android:resource="@xml/appwidget_info" />
+         </receiver>
+@@ -315,7 +314,7 @@
+                 <data android:host="com.android.calendar"/>
+             </intent-filter>
+             <intent-filter>
+-                <action android:name="com.android.calendar.APPWIDGET_SCHEDULED_UPDATE"/>
++                <action android:name="${applicationId}.APPWIDGET_SCHEDULED_UPDATE"/>
+                 <data android:scheme="content"/>
+                 <data android:host="com.android.calendar"/>
+                 <data android:mimeType="vnd.android.data/update" />
+@@ -332,7 +331,7 @@
+             android:exported="true">
+             <intent-filter>
+                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+-                <action android:name="com.android.calendar.MONTH_APPWIDGET_UPDATE" />
++                <action android:name="${applicationId}.MONTH_APPWIDGET_UPDATE" />
+             </intent-filter>
+             <intent-filter>
+                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+@@ -346,7 +345,7 @@
+                 <data android:host="com.android.calendar"/>
+             </intent-filter>
+             <intent-filter>
+-                <action android:name="com.android.calendar.MONTH_APPWIDGET_SCHEDULED_UPDATE"/>
++                <action android:name="${applicationId}.MONTH_APPWIDGET_SCHEDULED_UPDATE"/>
+                 <data android:scheme="content"/>
+                 <data android:host="com.android.calendar"/>
+                 <data android:mimeType="vnd.android.data/update" />
+@@ -364,7 +363,7 @@
+             android:exported="true">
+             <intent-filter>
+                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+-                <action android:name="com.android.calendar.WEEK_APPWIDGET_UPDATE" />
++                <action android:name="${applicationId}.WEEK_APPWIDGET_UPDATE" />
+             </intent-filter>
+             <intent-filter>
+                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+@@ -378,7 +377,7 @@
+                 <data android:host="com.android.calendar"/>
+             </intent-filter>
+             <intent-filter>
+-                <action android:name="com.android.calendar.WEEK_APPWIDGET_SCHEDULED_UPDATE"/>
++                <action android:name="${applicationId}.WEEK_APPWIDGET_SCHEDULED_UPDATE"/>
+                 <data android:scheme="content"/>
+                 <data android:host="com.android.calendar"/>
+                 <data android:mimeType="vnd.android.data/update" />
+diff --git a/app/src/main/java/com/android/calendar/Utils.java b/app/src/main/java/com/android/calendar/Utils.java
+index 86f0fad..46f70bf 100644
+--- a/app/src/main/java/com/android/calendar/Utils.java
++++ b/app/src/main/java/com/android/calendar/Utils.java
+@@ -309,14 +309,14 @@ public class Utils {
+      * Gets the intent action for telling the widget to update.
+      */
+     public static String getWidgetUpdateAction(Context context) {
+-        return "com.android.calendar.APPWIDGET_UPDATE";
++        return BuildConfig.APPLICATION_ID + ".APPWIDGET_UPDATE";
+     }
+ 
+     /**
+      * Gets the intent action for telling the widget to update.
+      */
+     public static String getWidgetScheduledUpdateAction(Context context) {
+-        return "com.android.calendar.APPWIDGET_SCHEDULED_UPDATE";
++        return BuildConfig.APPLICATION_ID + ".APPWIDGET_SCHEDULED_UPDATE";
+     }
+ 
+     /**
+diff --git a/app/src/main/java/com/android/calendar/alerts/AlertReceiver.java b/app/src/main/java/com/android/calendar/alerts/AlertReceiver.java
+index 58a58a3..5ccce7a 100644
+--- a/app/src/main/java/com/android/calendar/alerts/AlertReceiver.java
++++ b/app/src/main/java/com/android/calendar/alerts/AlertReceiver.java
+@@ -75,13 +75,13 @@ public class AlertReceiver extends BroadcastReceiver {
+     // The broadcast for notification refreshes scheduled by the app. This is to
+     // distinguish the EVENT_REMINDER broadcast sent by the provider.
+     public static final String EVENT_REMINDER_APP_ACTION =
+-            "com.android.calendar.EVENT_REMINDER_APP";
++            ws.xsoh.etar.BuildConfig.APPLICATION_ID + ".EVENT_REMINDER_APP";
+     public static final String ACTION_DISMISS_OLD_REMINDERS = "removeOldReminders";
+     static final Object mStartingServiceSync = new Object();
+     private static final String TAG = "AlertReceiver";
+-    private static final String MAP_ACTION = "com.android.calendar.MAP";
+-    private static final String CALL_ACTION = "com.android.calendar.CALL";
+-    private static final String MAIL_ACTION = "com.android.calendar.MAIL";
++    private static final String MAP_ACTION = ws.xsoh.etar.BuildConfig.APPLICATION_ID + ".MAP";
++    private static final String CALL_ACTION = ws.xsoh.etar.BuildConfig.APPLICATION_ID + ".CALL";
++    private static final String MAIL_ACTION = ws.xsoh.etar.BuildConfig.APPLICATION_ID + ".MAIL";
+     private static final String EXTRA_EVENT_ID = "eventid";
+     private static final Pattern mBlankLinePattern = Pattern.compile("^\\s*$[\n\r]",
+             Pattern.MULTILINE);
+diff --git a/app/src/main/java/com/android/calendar/alerts/DismissAlarmsService.java b/app/src/main/java/com/android/calendar/alerts/DismissAlarmsService.java
+index c7f6b9b..25cf847 100644
+--- a/app/src/main/java/com/android/calendar/alerts/DismissAlarmsService.java
++++ b/app/src/main/java/com/android/calendar/alerts/DismissAlarmsService.java
+@@ -35,7 +35,7 @@ import androidx.core.content.ContextCompat;
+  */
+ public class DismissAlarmsService extends IntentService {
+     private static final String TAG = "DismissAlarmsService";
+-    public static final String DISMISS_ACTION = "com.android.calendar.DISMISS";
++    public static final String DISMISS_ACTION = ws.xsoh.etar.BuildConfig.APPLICATION_ID + ".DISMISS";
+ 
+     private static final String[] PROJECTION = new String[] {
+             CalendarAlerts.STATE,
+diff --git a/app/src/main/java/com/android/calendar/widget/MonthAppWidgetProvider.java b/app/src/main/java/com/android/calendar/widget/MonthAppWidgetProvider.java
+index d0429b0..4cd4a90 100644
+--- a/app/src/main/java/com/android/calendar/widget/MonthAppWidgetProvider.java
++++ b/app/src/main/java/com/android/calendar/widget/MonthAppWidgetProvider.java
+@@ -26,9 +26,9 @@ import ws.xsoh.etar.R;
+ public class MonthAppWidgetProvider extends BaseGridWidgetProvider {
+ 
+     public static final String ACTION_MONTH_WIDGET_UPDATE =
+-            "com.android.calendar.MONTH_APPWIDGET_UPDATE";
++            ws.xsoh.etar.BuildConfig.APPLICATION_ID + ".MONTH_APPWIDGET_UPDATE";
+     public static final String ACTION_MONTH_WIDGET_SCHEDULED_UPDATE =
+-            "com.android.calendar.MONTH_APPWIDGET_SCHEDULED_UPDATE";
++            ws.xsoh.etar.BuildConfig.APPLICATION_ID + ".MONTH_APPWIDGET_SCHEDULED_UPDATE";
+ 
+     @Override
+     protected String getUpdateAction() {
+diff --git a/app/src/main/java/com/android/calendar/widget/WeekAppWidgetProvider.java b/app/src/main/java/com/android/calendar/widget/WeekAppWidgetProvider.java
+index 08bd11a..6ff5638 100644
+--- a/app/src/main/java/com/android/calendar/widget/WeekAppWidgetProvider.java
++++ b/app/src/main/java/com/android/calendar/widget/WeekAppWidgetProvider.java
+@@ -28,9 +28,9 @@ import ws.xsoh.etar.R;
+ public class WeekAppWidgetProvider extends BaseGridWidgetProvider {
+ 
+     public static final String ACTION_WEEK_WIDGET_UPDATE =
+-            "com.android.calendar.WEEK_APPWIDGET_UPDATE";
++            ws.xsoh.etar.BuildConfig.APPLICATION_ID + ".WEEK_APPWIDGET_UPDATE";
+     public static final String ACTION_WEEK_WIDGET_SCHEDULED_UPDATE =
+-            "com.android.calendar.WEEK_APPWIDGET_SCHEDULED_UPDATE";
++            ws.xsoh.etar.BuildConfig.APPLICATION_ID + ".WEEK_APPWIDGET_SCHEDULED_UPDATE";
+ 
+     @Override
+     protected String getUpdateAction() {
+diff --git a/app/src/main/res/xml-v25/shortcuts.xml b/app/src/main/res/xml-v25/shortcuts.xml
+index eec1033..e404261 100644
+--- a/app/src/main/res/xml-v25/shortcuts.xml
++++ b/app/src/main/res/xml-v25/shortcuts.xml
+@@ -8,6 +8,6 @@
+         <intent
+             android:action="android.intent.action.INSERT"
+             android:targetClass="com.android.calendar.EditEventActivity"
+-            android:targetPackage="org.lineageos.etar" />
++            android:targetPackage="com.bompotis.etesian.calendar" />
+     </shortcut>
+ </shortcuts>
