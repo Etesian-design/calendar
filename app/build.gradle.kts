@@ -83,4 +83,5 @@ dependencies {
     coreLibraryDesugaring(libs.android.tools.desugar)
 
     testImplementation(libs.junit)
+    testImplementation(libs.json)
 }

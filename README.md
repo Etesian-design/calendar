@@ -17,6 +17,9 @@ holds no copy of upstream.
 - Reminders with snooze
 - Opens calendar files (.ics) and shares events as one
 - Home screen widgets: agenda, week and month
+- A smart feature for the AI workspace of [Etesian Messaging](https://github.com/Etesian-design/messaging): agents you
+  add it for can read the events you show and find free time, and prepare a new event. You open that event in the editor
+  and save it yourself. No agent sees who is invited, and only Etesian's own apps can ask
 
 ## Using it on a phone that is not Etesian
 
@@ -65,6 +68,13 @@ The unit tests are in `app/src/test`: `./gradlew :app:testDebugUnitTest`.
 
 To move to a newer upstream, change the commit in `upstream.lock` and run `tools/fetch.sh`. It stops at the first
 patch that no longer applies.
+
+## The smart feature
+
+`work/etar/app/src/main/java/com/android/calendar/smart` answers Messaging's agents. How apps and Messaging speak is
+written in Messaging's
+[docs/smart-features.md](https://github.com/Etesian-design/messaging/blob/main/docs/smart-features.md). Calendar answers
+an app signed with its own key, and on the ROM the system's Messaging; nobody else.
 
 ## Commits
 

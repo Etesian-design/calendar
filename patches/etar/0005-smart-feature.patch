@@ -1,0 +1,412 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 5892f69..5aa527d 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -40,6 +40,10 @@
+             <action android:name="android.content.SyncAdapter" />
+         </intent>
+ 
++        <!-- Etesian: who may ask for the events -->
++        <package android:name="com.android.messaging" />
++        <package android:name="com.bompotis.etesian.messaging" />
++
+         <intent>
+             <action android:name="android.intent.action.VIEW" />
+             <category android:name="android.intent.category.BROWSABLE" />
+@@ -229,6 +233,15 @@
+             android:exported="false"
+             tools:replace="android:authorities" />
+ 
++        <!-- Etesian: events for the user's agents in Messaging. It checks who asks at every call. -->
++        <provider android:name="com.android.calendar.smart.SmartFeature"
++            android:authorities="${applicationId}.smart"
++            android:exported="true">
++            <intent-filter>
++                <action android:name="com.bompotis.etesian.SMART_FEATURE" />
++            </intent-filter>
++        </provider>
++
+         <provider android:name="com.android.calendar.CalendarRecentSuggestionsProvider"
+             android:exported="false"
+             android:authorities="${applicationId}.CalendarRecentSuggestionsProvider" />
+diff --git a/app/src/main/java/com/android/calendar/smart/CalendarTools.kt b/app/src/main/java/com/android/calendar/smart/CalendarTools.kt
+new file mode 100644
+index 0000000..f387ec6
+--- /dev/null
++++ b/app/src/main/java/com/android/calendar/smart/CalendarTools.kt
+@@ -0,0 +1,221 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Etesian
++ * SPDX-License-Identifier: GPL-3.0-only
++ */
++package com.android.calendar.smart
++
++import java.time.Instant
++import java.time.LocalDate
++import java.time.LocalDateTime
++import java.time.LocalTime
++import java.time.OffsetDateTime
++import java.time.ZoneId
++import java.time.ZoneOffset
++import java.time.temporal.ChronoUnit
++import org.json.JSONArray
++import org.json.JSONObject
++
++/** One time an event takes place. Of a whole day, [start] and [end] are midnights in UTC, as Android keeps them. */
++data class Entry(
++    val id: Long, val title: String, val start: Long, val end: Long, val wholeDay: Boolean, val place: String,
++    val calendar: String, val notes: String = "", val free: Boolean = false, val declined: Boolean = false,
++)
++
++/** What the calendar holds, as the app shows it. */
++interface Entries {
++    /** What takes place from [from] until [to] (UTC, in milliseconds) in the calendars that are shown, the earliest first. */
++    fun between(from: Long, to: Long): List<Entry>
++}
++
++/** A new event for the app's editor: nothing is saved by it. */
++data class Draft(val title: String, val start: Long, val end: Long, val wholeDay: Boolean, val place: String, val notes: String)
++
++/** Said to who asked, in plain words. */
++class ToolError(message: String) : Exception(message)
++
++/**
++ * What Calendar offers an agent: tools that read, and one that prepares an event. None of them changes anything, and none
++ * tells who is invited. Times go out and come in as the clock in [zone] shows them; whole days are days, whatever the zone.
++ */
++class CalendarTools(private val entries: Entries, private val zone: ZoneId, private val now: () -> Long, private val open: (Draft) -> JSONObject) {
++    companion object {
++        const val LIST = "list_events"
++        const val FREE = "free_time"
++        const val READ = "read_event"
++        const val PREPARE = "prepare_event"
++
++        const val MOST_DAYS = 92L
++        const val MOST_FREE_DAYS = 31L
++        const val MOST_EVENTS = 100
++        const val MOST_WORDS = 200
++        const val MOST_NOTES = 8000
++        private const val DAY_MS = 24 * 3600_000L
++
++        private fun tool(name: String, title: String, description: String, required: List<String>, vararg args: Triple<String, String, String>): JSONObject =
++            JSONObject().put("name", name).put("title", title).put("description", description)
++                .put("inputSchema", JSONObject().put("type", "object").put("properties", JSONObject().apply {
++                    args.forEach { (n, type, about) -> put(n, JSONObject().put("type", type).put("description", about)) }
++                }).put("required", JSONArray(required)))
++                .put("annotations", JSONObject().put("readOnlyHint", true))
++
++        /** `tools/list` */
++        fun list(): JSONObject = JSONObject().put("tools", JSONArray()
++            .put(tool(LIST, "Events", "The events of the user's calendar between two dates, both included: title, start, end, place and calendar. At most $MOST_DAYS days and $MOST_EVENTS events at once.",
++                listOf("from", "to"), Triple("from", "string", "The first day, like 2027-01-31"), Triple("to", "string", "The last day, like 2027-02-02")))
++            .put(tool(FREE, "Free time", "When the user has no event between two dates, both included, day by day. At most $MOST_FREE_DAYS days at once. Whole-day events are named, and do not count as busy.",
++                listOf("from", "to"), Triple("from", "string", "The first day, like 2027-01-31"), Triple("to", "string", "The last day, like 2027-02-02"),
++                Triple("day_starts", "string", "The earliest time that counts, like 09:00. 08:00 if left out"), Triple("day_ends", "string", "The latest time that counts, like 18:00. 22:00 if left out"),
++                Triple("minutes", "integer", "Leave out what is shorter than so many minutes. 30 if left out")))
++            .put(tool(READ, "One event", "One event of the user's calendar with its notes.",
++                listOf("id"), Triple("id", "string", "The event's id, as $LIST gives it")))
++            .put(tool(PREPARE, "New event", "Prepares a new event for the user's calendar. Nothing is saved by it: the user gets a button that opens it in Calendar, filled in, and saves it there or not. Nobody can be invited with it.",
++                listOf("title", "start"), Triple("title", "string", "What it is"), Triple("start", "string", "When it begins, like 2027-01-31T20:00; a day alone, like 2027-01-31, for a whole day"),
++                Triple("end", "string", "When it ends, like 2027-01-31T21:30; of a whole-day event the last day. An hour later, or the same day, if left out"),
++                Triple("whole_day", "boolean", "Whether it takes the whole day"), Triple("place", "string", "Where it is"), Triple("notes", "string", "What should stand in its notes"))
++                .put("_meta", JSONObject().put(Contract.PREPARES, true))))
++
++        /** One line of at most [most] characters, with nothing in it that hides or turns the text around it. */
++        fun line(s: String?, most: Int = MOST_WORDS) = clean(s, true).let { if (it.length <= most) it else cut(it, most - 1).trimEnd() + "…" }
++
++        private fun clean(s: String?, one: Boolean): String {
++            val b = StringBuilder()
++            s.orEmpty().codePoints().forEach { c ->
++                when {
++                    Character.isWhitespace(c) || Character.isSpaceChar(c) -> if (!one && c == '\n'.code) b.append('\n') else if (b.isNotEmpty() && b.last() != ' ' && b.last() != '\n') b.append(' ')
++                    Character.getType(c).let { it == Character.CONTROL.toInt() || it == Character.FORMAT.toInt() || it == Character.SURROGATE.toInt() } -> {}
++                    else -> b.appendCodePoint(c)
++                }
++            }
++            return b.toString().trim()
++        }
++
++        /** At most [n] characters, never half of one. */
++        private fun cut(s: String, n: Int) = if (s.length <= n) s else s.substring(0, if (Character.isHighSurrogate(s[n - 1])) n - 1 else n)
++    }
++
++    /** `tools/call` */
++    fun call(name: String, args: JSONObject): JSONObject = try {
++        when (name) {
++            LIST -> said(events(args))
++            FREE -> said(free(args))
++            READ -> said(one(args))
++            PREPARE -> prepare(args)
++            else -> throw ToolError("Calendar has no such tool: ${line(name, 60)}")
++        }
++    } catch (e: ToolError) { said(e.message.orEmpty(), true) }
++
++    private fun said(o: JSONObject) = said(o.toString(), false)
++    private fun said(text: String, error: Boolean) =
++        JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", text))).put("isError", error)
++
++    // ---- what is read ----
++
++    private fun events(args: JSONObject): JSONObject {
++        val (from, to) = days(args, MOST_DAYS)
++        val all = within(from, to)
++        val out = about(from, to).put("events", JSONArray().apply { all.take(MOST_EVENTS).forEach { put(event(it)) } })
++        if (all.size > MOST_EVENTS) out.put("more", "There are ${all.size} events. These are the first $MOST_EVENTS: ask for fewer days to get the others")
++        return out
++    }
++
++    private fun event(e: Entry) = JSONObject().put("id", "${e.id}-${e.start}").put("title", line(e.title)).apply {
++        if (e.wholeDay) put("whole_day", true).put("first_day", day(e.start).toString()).put("last_day", last(e).toString())
++        else put("start", at(e.start)).put("end", at(e.end))
++        if (e.place.isNotBlank()) put("place", line(e.place))
++        put("calendar", line(e.calendar, 80))
++        if (e.declined) put("declined_by_the_user", true)
++    }
++
++    private fun one(args: JSONObject): JSONObject {
++        val id = Regex("(\\d{1,18})-(-?\\d{1,18})").matchEntire(args.optString("id").trim())?.groupValues?.drop(1)?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 2 }
++            ?: throw ToolError("That is no id of an event. $LIST gives them")
++        val e = entries.between(id[1], id[1]).firstOrNull { it.id == id[0] && it.start == id[1] } ?: throw ToolError("There is no such event any more, or its calendar is not shown in Calendar")
++        val notes = clean(e.notes, false)
++        return event(e).put("time_zone", zone.id).put("notes", cut(notes, MOST_NOTES)).apply { if (notes.length > MOST_NOTES) put("notes_cut", "These are the first $MOST_NOTES of ${notes.length} characters") }
++    }
++
++    private fun free(args: JSONObject): JSONObject {
++        val (from, to) = days(args, MOST_FREE_DAYS)
++        val starts = time(args, "day_starts", LocalTime.of(8, 0)); val ends = time(args, "day_ends", LocalTime.of(22, 0))
++        if (starts >= ends) throw ToolError("day_starts has to be before day_ends")
++        val least = args.optInt("minutes", 30).coerceIn(1, 24 * 60) * 60_000L
++        val all = within(from, to)
++        val busy = all.filter { !it.wholeDay && !it.free && !it.declined && it.end > it.start }
++        val out = JSONArray()
++        var d = from
++        while (d <= to) {
++            // what is over is no free time any more
++            var at = maxOf(milli(d.atTime(starts)), ChronoUnit.MINUTES.let { Instant.ofEpochMilli(now() + 59_999).truncatedTo(it).toEpochMilli() })
++            val end = milli(d.atTime(ends))
++            val gaps = JSONArray()
++            fun gap(until: Long) { if (until - at >= least) gaps.put(JSONObject().put("start", at(at)).put("end", at(until))) }
++            for (e in busy) { if (e.end <= at) continue; if (e.start >= end) break; gap(e.start); at = maxOf(at, e.end) }
++            gap(end)
++            val whole = all.filter { it.wholeDay && !it.declined && day(it.start) <= d && last(it) >= d }
++            out.put(JSONObject().put("day", d.toString()).put("free", gaps).apply { if (whole.isNotEmpty()) put("whole_day_events", JSONArray(whole.take(10).map { line(it.title) })) })
++            d = d.plusDays(1)
++        }
++        return about(from, to).put("days", out)
++    }
++
++    private fun about(from: LocalDate, to: LocalDate) = JSONObject().put("from", from.toString()).put("to", to.toString()).put("time_zone", zone.id)
++
++    /** What takes place on these days. Whole days are kept in UTC, so those of a neighbouring day come along and are left out. */
++    private fun within(from: LocalDate, to: LocalDate): List<Entry> {
++        val a = from.atStartOfDay(zone).toInstant().toEpochMilli(); val b = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
++        // west and east of UTC a whole day begins on another side of the user's midnight
++        return entries.between(a - DAY_MS, b + DAY_MS).filter { e ->
++            if (e.wholeDay) day(e.start) <= to && last(e) >= from else e.start < b && (e.end > a || e.start == e.end && e.start >= a)
++        }.sortedBy { if (it.wholeDay) day(it.start).atStartOfDay(zone).toInstant().toEpochMilli() else it.start }
++    }
++
++    // ---- what is prepared ----
++
++    private fun prepare(args: JSONObject): JSONObject {
++        val title = line(args.optString("title")).ifEmpty { throw ToolError("The event needs a title") }
++        val start = args.optString("start").trim(); val end = if (args.isNull("end")) "" else args.optString("end").trim()
++        val whole = args.optBoolean("whole_day") || date(start) != null
++        val from: Long; val to: Long
++        if (whole) {
++            val a = date(start) ?: moment(start)?.let { local(it).toLocalDate() } ?: throw ToolError("start is not a day like 2027-01-31")
++            val b = if (end.isEmpty()) a else date(end) ?: moment(end)?.let { local(it).toLocalDate() } ?: throw ToolError("end is not a day like 2027-01-31")
++            if (b < a) throw ToolError("The event ends before it begins")
++            if (ChronoUnit.DAYS.between(a, b) > 366) throw ToolError("The event is longer than a year")
++            from = utc(a); to = utc(b.plusDays(1))
++        } else {
++            from = moment(start) ?: throw ToolError("start is not a time like 2027-01-31T20:00")
++            to = if (end.isEmpty()) from + 3600_000 else moment(end) ?: throw ToolError("end is not a time like 2027-01-31T21:30")
++            if (to < from) throw ToolError("The event ends before it begins")
++            if (to - from > 366 * DAY_MS) throw ToolError("The event is longer than a year")
++        }
++        if (local(from).year !in 1971..2100) throw ToolError("Calendar has no such year")
++        val d = Draft(title, from, to, whole, line(args.optString("place")), cut(clean(args.optString("notes"), false), MOST_NOTES))
++        return said(JSONObject().put("prepared", JSONObject().put("title", d.title).apply {
++            if (whole) put("whole_day", true).put("first_day", day(from).toString()).put("last_day", day(to - 1).toString()) else put("start", at(from)).put("end", at(to)).put("time_zone", zone.id)
++            if (d.place.isNotEmpty()) put("place", d.place)
++        }).put("note", "Not in the calendar yet: the user has a button that opens it in Calendar, and saves it there"))
++            .put("_meta", JSONObject().put(Contract.OPEN, open(d)))
++    }
++
++    // ---- days and times ----
++
++    private fun days(args: JSONObject, most: Long): Pair<LocalDate, LocalDate> {
++        fun one(n: String) = args.optString(n).trim().let { s -> date(s) ?: moment(s)?.let { local(it).toLocalDate() } } ?: throw ToolError("$n is not a day like 2027-01-31")
++        val a = one("from"); val b = one("to")
++        if (b < a) throw ToolError("to is before from")
++        if (a.year !in 1971..2100 || b.year !in 1971..2100) throw ToolError("Calendar has no such year")
++        if (ChronoUnit.DAYS.between(a, b) >= most) throw ToolError("Those are too many days at once: $most at most")
++        return a to b
++    }
++    private fun time(args: JSONObject, name: String, or: LocalTime) = args.optString(name).trim().let { s -> if (s.isEmpty()) or else runCatching { LocalTime.parse(s) }.getOrElse { throw ToolError("$name is not a time like 09:00") } }
++    private fun date(s: String) = runCatching { LocalDate.parse(s) }.getOrNull()
++    /** "2027-01-31T20:00" on the user's clock; with "Z" or "+02:00" behind it the time it is there. */
++    private fun moment(s: String): Long? = runCatching { OffsetDateTime.parse(s).toInstant().toEpochMilli() }.getOrNull() ?: runCatching { milli(LocalDateTime.parse(s)) }.getOrNull()
++
++    private fun milli(t: LocalDateTime) = t.atZone(zone).toInstant().toEpochMilli()
++    private fun local(ms: Long): LocalDateTime = Instant.ofEpochMilli(ms).atZone(zone).toLocalDateTime()
++    private fun at(ms: Long) = local(ms).truncatedTo(ChronoUnit.MINUTES).toString()
++    private fun utc(d: LocalDate) = d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
++    private fun day(utc: Long): LocalDate = Instant.ofEpochMilli(utc).atZone(ZoneOffset.UTC).toLocalDate()
++    private fun last(e: Entry): LocalDate = day(maxOf(e.start, e.end - 1))
++}
+diff --git a/app/src/main/java/com/android/calendar/smart/SmartFeature.kt b/app/src/main/java/com/android/calendar/smart/SmartFeature.kt
+new file mode 100644
+index 0000000..e97f451
+--- /dev/null
++++ b/app/src/main/java/com/android/calendar/smart/SmartFeature.kt
+@@ -0,0 +1,130 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Etesian
++ * SPDX-License-Identifier: GPL-3.0-only
++ */
++package com.android.calendar.smart
++
++import android.Manifest
++import android.content.ContentProvider
++import android.content.ContentUris
++import android.content.ContentValues
++import android.content.Context
++import android.content.Intent
++import android.content.pm.ApplicationInfo
++import android.content.pm.PackageManager
++import android.database.Cursor
++import android.net.Uri
++import android.os.Binder
++import android.os.Bundle
++import android.os.Process
++import android.provider.CalendarContract
++import android.provider.CalendarContract.Instances
++import android.text.format.DateUtils
++import android.util.Log
++import com.android.calendar.Utils
++import java.time.ZoneId
++import java.util.Formatter
++import java.util.Locale
++import org.json.JSONObject
++import ws.xsoh.etar.R
++
++/** The words an app and Messaging speak (docs/smart-features.md of github.com/Etesian-design/messaging). */
++object Contract {
++    const val DESCRIBE = "feature/describe"
++    const val LIST = "tools/list"
++    const val CALL = "tools/call"
++    const val RESULT = "result"
++    const val ERROR = "error"
++    /** In a tool's `_meta`: it prepares something for the user to open. */
++    const val PREPARES = "com.bompotis.etesian/prepares"
++    /** In an answer's `_meta`: what opens the app's own screen, filled in. */
++    const val OPEN = "com.bompotis.etesian/open"
++}
++
++/**
++ * Who may ask: an app signed with the same key as this one, or, where both came with the system, one of [NAMED].
++ * Checked at every call, against the caller Android names.
++ */
++object Callers {
++    val NAMED = setOf("com.android.messaging")
++
++    fun may(sameKey: Boolean, bothOfTheSystem: Boolean, name: String) = sameKey || bothOfTheSystem && name in NAMED
++
++    fun may(ctx: Context, name: String?): Boolean {
++        val pm = ctx.packageManager; val uid = Binder.getCallingUid()
++        if (name == null || uid == Process.myUid() || pm.getPackagesForUid(uid)?.contains(name) != true) return false
++        fun system(p: String) = runCatching { pm.getApplicationInfo(p, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0 }.getOrDefault(false)
++        return may(pm.checkSignatures(ctx.packageName, name) == PackageManager.SIGNATURE_MATCH, system(ctx.packageName) && system(name), name)
++    }
++}
++
++/** Calendar's smart feature: its events for the user's agents in Messaging, read, and a new one prepared. Saves nothing. */
++class SmartFeature : ContentProvider() {
++    override fun onCreate() = true
++
++    override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
++        val ctx = context!!
++        if (!Callers.may(ctx, callingPackage)) throw SecurityException("Not allowed")
++        return try {
++            answer(when (method) {
++                Contract.DESCRIBE -> JSONObject().put("version", 1).put("title", ctx.getString(R.string.app_label))
++                    .put("reads", ctx.getString(R.string.etesian_smart_reads)).put("prepares", ctx.getString(R.string.etesian_smart_prepares))
++                Contract.LIST -> CalendarTools.list()
++                Contract.CALL -> JSONObject(arg.orEmpty()).let { tools(ctx).call(it.optString("name"), it.optJSONObject("arguments") ?: JSONObject()) }
++                else -> return error(-32601, "No such method")
++            })
++        } catch (e: org.json.JSONException) {
++            error(-32700, "Not understood")
++        } catch (e: RuntimeException) {
++            Log.w("SmartFeature", "$method failed: ${e.javaClass.simpleName}")
++            error(-32603, "Calendar could not do it")
++        }
++    }
++
++    private fun answer(o: JSONObject) = Bundle().apply { putString(Contract.RESULT, o.toString()) }
++    private fun error(code: Int, message: String) = Bundle().apply { putString(Contract.ERROR, JSONObject().put("code", code).put("message", message).toString()) }
++
++    private fun tools(ctx: Context): CalendarTools {
++        val zone = runCatching { ZoneId.of(Utils.getTimeZone(ctx, null)) }.getOrDefault(ZoneId.systemDefault())
++        return CalendarTools(PhoneEntries(ctx), zone, System::currentTimeMillis) { d -> open(ctx, d, zone) }
++    }
++
++    /** The app's own editor with [d] in it, and all of it in the words of the button that opens it. */
++    private fun open(ctx: Context, d: Draft, zone: ZoneId): JSONObject {
++        val at = DateUtils.formatDateRange(ctx, Formatter(Locale.getDefault()), d.start, d.end,
++            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL or DateUtils.FORMAT_SHOW_WEEKDAY or (if (d.wholeDay) 0 else DateUtils.FORMAT_SHOW_TIME), if (d.wholeDay) "UTC" else zone.id).toString()
++        return JSONObject().put("label", ctx.getString(R.string.etesian_smart_new_event, listOf(d.title, at, d.place).filter { it.isNotEmpty() }.joinToString(", ")))
++            .put("action", Intent.ACTION_INSERT).put("type", "vnd.android.cursor.dir/event")
++            .put("extras", JSONObject().put(CalendarContract.Events.TITLE, d.title).put(CalendarContract.EXTRA_EVENT_BEGIN_TIME, d.start).put(CalendarContract.EXTRA_EVENT_END_TIME, d.end)
++                .put(CalendarContract.EXTRA_EVENT_ALL_DAY, d.wholeDay).put(CalendarContract.Events.EVENT_LOCATION, d.place).put(CalendarContract.Events.DESCRIPTION, d.notes))
++    }
++
++    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor? = null
++    override fun getType(uri: Uri): String? = null
++    override fun insert(uri: Uri, values: ContentValues?): Uri? = throw UnsupportedOperationException()
++    override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int = throw UnsupportedOperationException()
++    override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?): Int = throw UnsupportedOperationException()
++}
++
++/** The phone's calendars as the app shows them: hidden ones are left out, and events the user declined when the app hides those. */
++class PhoneEntries(private val ctx: Context) : Entries {
++    override fun between(from: Long, to: Long): List<Entry> {
++        if (ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED)
++            throw ToolError("Calendar may not read the phone's calendars yet. The user has to open Calendar and allow it")
++        val uri = Instances.CONTENT_URI.buildUpon().also { ContentUris.appendId(it, from); ContentUris.appendId(it, to) }.build()
++        val hide = Utils.getHideDeclinedEvents(ctx)
++        val c = ctx.contentResolver.query(uri, arrayOf(Instances.EVENT_ID, Instances.TITLE, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.EVENT_LOCATION,
++            Instances.CALENDAR_DISPLAY_NAME, Instances.DESCRIPTION, Instances.AVAILABILITY, Instances.SELF_ATTENDEE_STATUS, Instances.STATUS), Instances.VISIBLE + "=1", null, Instances.BEGIN + " ASC")
++            ?: throw ToolError("The phone's calendars could not be read")
++        return c.use {
++            buildList {
++                while (c.moveToNext()) {
++                    val declined = c.getInt(9) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED
++                    if (declined && hide || !c.isNull(10) && c.getInt(10) == Instances.STATUS_CANCELED) continue
++                    add(Entry(c.getLong(0), c.getString(1).orEmpty(), c.getLong(2), c.getLong(3), c.getInt(4) != 0, c.getString(5).orEmpty(),
++                        c.getString(6).orEmpty(), c.getString(7).orEmpty(), c.getInt(8) == Instances.AVAILABILITY_FREE, declined))
++                }
++            }
++        }
++    }
++}
+diff --git a/app/src/main/res/values/etesian_smart_strings.xml b/app/src/main/res/values/etesian_smart_strings.xml
+new file mode 100644
+index 0000000..faeb437
+--- /dev/null
++++ b/app/src/main/res/values/etesian_smart_strings.xml
+@@ -0,0 +1,12 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 Etesian
++     SPDX-License-Identifier: GPL-3.0-only
++-->
++<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
++    <!-- What Calendar lets an agent in Messaging's AI workspace do -->
++    <string name="etesian_smart_reads">Your events in the calendars you show, and when you are free. Not who is invited.</string>
++    <string name="etesian_smart_prepares">New events. You see each one in Calendar and save it yourself.</string>
++    <!-- A button: opens the editor with this event in it -->
++    <string name="etesian_smart_new_event">New event: <xliff:g id="event" example="Dinner, Sun, Jan 31, 20:00">%1$s</xliff:g></string>
++</resources>
