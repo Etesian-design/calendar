@@ -1,0 +1,78 @@
+diff --git a/app/src/main/java/com/android/calendar/AllInOneActivity.java b/app/src/main/java/com/android/calendar/AllInOneActivity.java
+index 6a910f8..d58a9ba 100644
+--- a/app/src/main/java/com/android/calendar/AllInOneActivity.java
++++ b/app/src/main/java/com/android/calendar/AllInOneActivity.java
+@@ -537,6 +537,7 @@ public class AllInOneActivity extends AbstractCalendarActivity implements EventH
+ 
+     // N9: bottom toolbar replacing the FAB, view switcher and overflow button
+     private void setupN9BottomBar() {
++        DynamicThemeKt.blackenGestureStrip(this);
+         View add = findViewById(R.id.n9_tb_add);
+         if (add != null) {
+             add.setOnClickListener(v -> mFab.performClick());
+diff --git a/app/src/main/java/com/android/calendar/theme/DynamicTheme.kt b/app/src/main/java/com/android/calendar/theme/DynamicTheme.kt
+index 9e9c255..7864b02 100644
+--- a/app/src/main/java/com/android/calendar/theme/DynamicTheme.kt
++++ b/app/src/main/java/com/android/calendar/theme/DynamicTheme.kt
+@@ -5,8 +5,11 @@ import android.app.UiModeManager
+ import android.content.Context
+ import android.content.res.Configuration
+ import android.graphics.Color
++import android.graphics.drawable.ColorDrawable
++import android.graphics.drawable.LayerDrawable
+ import android.os.Build
+ import android.util.TypedValue
++import android.view.Gravity
+ import android.view.View
+ import androidx.annotation.RequiresApi
+ import androidx.appcompat.app.AppCompatActivity
+@@ -19,6 +22,7 @@ import com.android.calendar.Utils
+ import com.android.calendar.theme.ThemeUtils.getSuffix
+ import com.android.calendar.theme.ThemeUtils.isPureBlackModeEnabled
+ import com.android.calendar.theme.model.Theme
++import com.bompotis.etesian.toolbar.EtesianToolbar
+ import ws.xsoh.etar.R
+ 
+ private const val TEAL: String = "teal"
+@@ -197,6 +201,14 @@ private fun setupEdgeToEdge(activity: Activity) {
+                 WindowInsetsCompat.Type.displayCutout()
+         )
+         v.setPadding(insets.left, insets.top, insets.right, insets.bottom)
++        // N9: the strip with the line of Android's gestures stays black under the bottom toolbar
++        val strip = isGestureLineUnderToolbar(activity, windowInsets)
++        v.foreground = if (!strip) null else LayerDrawable(arrayOf(ColorDrawable(Color.BLACK))).apply {
++            setLayerGravity(0, Gravity.BOTTOM)
++            setLayerHeight(0, insets.bottom)
++        }
++        WindowCompat.getInsetsController(window, v).isAppearanceLightNavigationBars =
++            !strip && !EtesianTheme.isDark(activity)
+         WindowInsetsCompat.CONSUMED
+     }
+ 
+@@ -204,6 +216,26 @@ private fun setupEdgeToEdge(activity: Activity) {
+     setSystemBarsColors(activity)
+ }
+ 
++/**
++ * N9: true on a page with the app's own bottom toolbar while only the line of Android's gestures is under it.
++ * Navigation buttons take taps, the line does not; on an Etesian phone the system's toolbar is there.
++ */
++private fun isGestureLineUnderToolbar(activity: Activity, insets: WindowInsetsCompat): Boolean =
++    activity.findViewById<View>(R.id.n9_bottom_bar) != null &&
++        !EtesianToolbar.isAvailable(activity) &&
++        insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom > 0 &&
++        insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom == 0
++
++/** The same before Android 15, where the system paints the strip in the window's colour. */
++fun blackenGestureStrip(activity: Activity) {
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) return
++    val insets = WindowInsetsCompat.toWindowInsetsCompat(activity.windowManager.currentWindowMetrics.windowInsets)
++    if (!isGestureLineUnderToolbar(activity, insets)) return
++    @Suppress("DEPRECATION")
++    activity.window.navigationBarColor = Color.BLACK
++    WindowCompat.getInsetsController(activity.window, activity.window.decorView).isAppearanceLightNavigationBars = false
++}
++
+ @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+ private fun setSystemBarsColors(activity: Activity) {
+     val lightAppearance = !EtesianTheme.isDark(activity) // N9 ROM: Etesian background
