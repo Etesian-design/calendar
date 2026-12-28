@@ -79,6 +79,7 @@ dependencies {
     implementation(libs.material)
     implementation(libs.etesian.ui.toolbar)
     implementation(libs.etesian.ui.controls)
+    implementation(libs.etesian.ui.widgets)
     implementation(libs.etesian.ui.theme)
     implementation(libs.etesian.ui.fastscroll)
     coreLibraryDesugaring(libs.android.tools.desugar)
