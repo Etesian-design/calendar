@@ -1,0 +1,80 @@
+diff --git a/app/src/main/java/com/android/calendar/AboutActivity.kt b/app/src/main/java/com/android/calendar/AboutActivity.kt
+index f225065..0564db7 100644
+--- a/app/src/main/java/com/android/calendar/AboutActivity.kt
++++ b/app/src/main/java/com/android/calendar/AboutActivity.kt
+@@ -16,7 +16,8 @@ class AboutActivity : AppCompatActivity() {
+         val binding: SimpleFrameLayoutMaterialBinding = SimpleFrameLayoutMaterialBinding.inflate(layoutInflater)
+         setContentView(binding.root)
+         setSupportActionBar(binding.include.toolbar)
+-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
++        supportActionBar?.setDisplayHomeAsUpEnabled(
++                    !com.bompotis.etesian.toolbar.EtesianToolbar.isAvailable(this))
+         title = getString(R.string.preferences_menu_about_lineage)
+ 
+         if (savedInstanceState == null) {
+diff --git a/app/src/main/java/com/android/calendar/AllInOneActivity.java b/app/src/main/java/com/android/calendar/AllInOneActivity.java
+index b02ae72..32384ff 100644
+--- a/app/src/main/java/com/android/calendar/AllInOneActivity.java
++++ b/app/src/main/java/com/android/calendar/AllInOneActivity.java
+@@ -553,11 +553,7 @@ public class AllInOneActivity extends AbstractCalendarActivity implements EventH
+         }
+         View menu = findViewById(R.id.n9_tb_menu);
+         if (menu != null) {
+-            menu.setOnClickListener(v -> {
+-                if (mToolbar == null || !mToolbar.showOverflowMenu()) {
+-                    openOptionsMenu();
+-                }
+-            });
++            menu.setOnClickListener(v -> showN9Menu());
+         }
+     }
+ 
+@@ -1009,6 +1005,20 @@ public class AllInOneActivity extends AbstractCalendarActivity implements EventH
+             menu.add(Menu.NONE, R.id.action_about, 51, R.string.preferences_menu_about_lineage);
+         }
+ 
++        // N9: the date bar has only its arrows; the bottom toolbar's button shows the menu
++        mToolbar.post(() -> {
++            for (int i = 0; i < mToolbar.getChildCount(); i++) {
++                if (!(mToolbar.getChildAt(i) instanceof androidx.appcompat.widget.ActionMenuView)) continue;
++                final ViewGroup row = (ViewGroup) mToolbar.getChildAt(i);
++                for (int k = 0; k < row.getChildCount(); k++) {
++                    if (!(row.getChildAt(k) instanceof androidx.appcompat.view.menu.ActionMenuItemView)
++                            && row.getChildAt(k) instanceof android.widget.ImageView) {
++                        row.getChildAt(k).setVisibility(View.GONE);
++                    }
++                }
++            }
++        });
++
+         mSearchMenu = menu.findItem(R.id.action_search);
+         mSearchView = (SearchView) menu.findItem(R.id.action_search).getActionView();
+         if (mSearchView != null) {
+diff --git a/app/src/main/java/com/android/calendar/CalendarApplication.java b/app/src/main/java/com/android/calendar/CalendarApplication.java
+index 0529181..3136de7 100644
+--- a/app/src/main/java/com/android/calendar/CalendarApplication.java
++++ b/app/src/main/java/com/android/calendar/CalendarApplication.java
+@@ -29,6 +29,9 @@ public class CalendarApplication extends Application {
+     @Override
+     public void onCreate() {
+         super.onCreate();
++        // Etesian: the N9's switches, check boxes, fields... in every window, and Back at the bottom of every page
++        com.bompotis.etesian.controls.EtesianControls.install(this, 0xFFF26B1D);
++        com.bompotis.etesian.toolbar.EtesianToolbar.backOnEveryPage(this);
+         mCurrentNightMode = getResources().getConfiguration().uiMode
+                 & Configuration.UI_MODE_NIGHT_MASK;
+ 
+diff --git a/app/src/main/java/com/android/calendar/settings/SettingsActivity.kt b/app/src/main/java/com/android/calendar/settings/SettingsActivity.kt
+index e9a5c2b..bf478e8 100644
+--- a/app/src/main/java/com/android/calendar/settings/SettingsActivity.kt
++++ b/app/src/main/java/com/android/calendar/settings/SettingsActivity.kt
+@@ -71,7 +71,8 @@ class SettingsActivity : AppCompatActivity(),
+                     .replace(R.id.body_frame, fragment)
+                     .commit()
+         }
+-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
++        supportActionBar?.setDisplayHomeAsUpEnabled(
++                    !com.bompotis.etesian.toolbar.EtesianToolbar.isAvailable(this))
+     }
+ 
+     override fun onSupportNavigateUp(): Boolean {

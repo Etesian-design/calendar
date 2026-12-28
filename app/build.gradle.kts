@@ -78,6 +78,7 @@ dependencies {
     implementation(libs.lib.recur)
     implementation(libs.material)
     implementation(libs.etesian.ui.toolbar)
+    implementation(libs.etesian.ui.controls)
     implementation(libs.etesian.ui.theme)
     implementation(libs.etesian.ui.fastscroll)
     coreLibraryDesugaring(libs.android.tools.desugar)
