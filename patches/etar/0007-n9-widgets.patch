@@ -27,7 +27,7 @@ index 5aa527d..5d11787 100644
              <intent-filter>
                  <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
 diff --git a/app/src/main/java/com/android/calendar/widget/BaseGridWidgetProvider.java b/app/src/main/java/com/android/calendar/widget/BaseGridWidgetProvider.java
-index e5a95f5..b97b0fe 100644
+index e5a95f5..1bf4f5a 100644
 --- a/app/src/main/java/com/android/calendar/widget/BaseGridWidgetProvider.java
 +++ b/app/src/main/java/com/android/calendar/widget/BaseGridWidgetProvider.java
 @@ -48,7 +48,7 @@ abstract class BaseGridWidgetProvider extends AppWidgetProvider {
@@ -39,6 +39,15 @@ index e5a95f5..b97b0fe 100644
      static final int DOW_ROW_HEIGHT_DP = 24;
  
      static String getInstancesSelection(Context context) {
+@@ -87,7 +87,7 @@ abstract class BaseGridWidgetProvider extends AppWidgetProvider {
+     }
+ 
+     protected int getBackgroundViewId() {
+-        return R.id.grid_widget_background;
++        return android.R.id.background;
+     }
+ 
+     protected int getGridViewId() {
 @@ -239,8 +239,10 @@ abstract class BaseGridWidgetProvider extends AppWidgetProvider {
          int firstDayOfWeek = Utils.getFirstDayOfWeekAsCalendar(context);
          String[] dowLabels = Utils.getDayOfWeekLabels(firstDayOfWeek);
@@ -67,7 +76,7 @@ index e5a95f5..b97b0fe 100644
              views.setTextViewText(getTitleViewId(), title);
  
 diff --git a/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetProvider.java b/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetProvider.java
-index d79dc2f..bad2eb1 100644
+index d79dc2f..183cbc3 100644
 --- a/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetProvider.java
 +++ b/app/src/main/java/com/android/calendar/widget/CalendarAppWidgetProvider.java
 @@ -226,13 +226,16 @@ public class CalendarAppWidgetProvider extends AppWidgetProvider {
@@ -85,7 +94,7 @@ index d79dc2f..bad2eb1 100644
 +            com.bompotis.etesian.theme.EtesianBackground.Style style = com.bompotis.etesian.theme.EtesianBackground.content(context);
 +            int titleColor = com.bompotis.etesian.widgets.EtesianWidget.strong(context, style);
 +            int iconColor = com.bompotis.etesian.widgets.EtesianWidget.soft(context, style);
-+            views.setInt(R.id.widget_background, "setBackgroundResource",
++            views.setInt(android.R.id.background, "setBackgroundResource",
 +                    com.bompotis.etesian.widgets.EtesianWidget.panel(style));
 +            views.setImageViewResource(R.id.widget_rule, com.bompotis.etesian.widgets.EtesianWidget.rule(style));
 +            views.setTextColor(R.id.date, titleColor);
@@ -163,11 +172,15 @@ index 3328d8e..83883bc 100644
              android:layout_width="wrap_content"
              android:layout_height="wrap_content"
 diff --git a/app/src/main/res/layout/appwidget.xml b/app/src/main/res/layout/appwidget.xml
-index 7545040..2fd1126 100644
+index 7545040..147dbcf 100644
 --- a/app/src/main/res/layout/appwidget.xml
 +++ b/app/src/main/res/layout/appwidget.xml
-@@ -19,6 +19,8 @@
-     android:id="@+id/widget_background"
+@@ -16,9 +16,11 @@
+ 
+ <RelativeLayout
+     xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:id="@+id/widget_background"
++    android:id="@android:id/background"
      android:layout_width="match_parent"
      android:layout_height="match_parent"
 +    android:background="@drawable/etesian_list_widget_light"
@@ -220,28 +233,29 @@ index 7545040..2fd1126 100644
          android:cacheColorHint="@null"
 diff --git a/app/src/main/res/layout/appwidget_preview.xml b/app/src/main/res/layout/appwidget_preview.xml
 new file mode 100644
-index 0000000..d05a360
+index 0000000..77a9a2e
 --- /dev/null
 +++ b/app/src/main/res/layout/appwidget_preview.xml
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,53 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Etesian: the agenda widget with sample events, for the list widgets are chosen from -->
 +<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:layout_width="match_parent"
 +    android:layout_height="match_parent"
 +    android:background="@drawable/etesian_list_widget_light"
++    android:id="@android:id/background"
 +    android:clipToOutline="true"
 +    android:orientation="vertical">
 +
 +    <TextView
 +        android:layout_width="match_parent"
 +        android:layout_height="48dp"
-+        android:fontFamily="sans-serif-light"
++        android:textStyle="bold"
 +        android:gravity="center_vertical"
 +        android:paddingStart="16dp"
 +        android:text="Feb 19"
 +        android:textColor="@color/etesian_list_widget_text_light"
-+        android:textSize="22sp" />
++        android:textSize="18sp" />
 +
 +    <ImageView
 +        android:layout_width="match_parent"
@@ -277,13 +291,15 @@ index 0000000..d05a360
 +            android:textSize="12sp" />
 +</LinearLayout>
 diff --git a/app/src/main/res/layout/month_appwidget.xml b/app/src/main/res/layout/month_appwidget.xml
-index b8b714e..3c6c4f8 100644
+index b8b714e..e69c59d 100644
 --- a/app/src/main/res/layout/month_appwidget.xml
 +++ b/app/src/main/res/layout/month_appwidget.xml
-@@ -16,6 +16,8 @@
+@@ -15,7 +15,9 @@
+ -->
  <LinearLayout
      xmlns:android="http://schemas.android.com/apk/res/android"
-     android:id="@+id/grid_widget_background"
+-    android:id="@+id/grid_widget_background"
++    android:id="@android:id/background"
 +    android:background="@drawable/etesian_list_widget_light"
 +    android:clipToOutline="true"
      android:layout_width="match_parent"
@@ -307,13 +323,13 @@ index b8b714e..3c6c4f8 100644
              android:layout_weight="1"
 -            android:gravity="center"
              android:ellipsize="end"
-+            android:fontFamily="sans-serif-light"
++            android:textStyle="bold"
              android:maxLines="1"
 -            android:textColor="@color/appwidget_month"
 -            android:textSize="16sp"
 -            android:textStyle="bold" />
 +            android:textAlignment="viewStart"
-+            android:textSize="22sp" />
++            android:textSize="18sp" />
  
          <ImageView
              android:id="@+id/grid_widget_settings"
@@ -333,15 +349,16 @@ index b8b714e..3c6c4f8 100644
      <LinearLayout
          android:id="@+id/grid_dow_row"
 diff --git a/app/src/main/res/layout/month_appwidget_preview.xml b/app/src/main/res/layout/month_appwidget_preview.xml
-index cefa9fb..f1b817b 100644
+index cefa9fb..594cff8 100644
 --- a/app/src/main/res/layout/month_appwidget_preview.xml
 +++ b/app/src/main/res/layout/month_appwidget_preview.xml
-@@ -17,29 +17,35 @@
+@@ -17,29 +17,36 @@
      xmlns:android="http://schemas.android.com/apk/res/android"
      android:layout_width="match_parent"
      android:layout_height="match_parent"
 -    android:background="@android:color/white"
 +    android:background="@drawable/etesian_list_widget_light"
++    android:id="@android:id/background"
 +    android:clipToOutline="true"
      android:orientation="vertical">
  
@@ -366,9 +383,9 @@ index cefa9fb..f1b817b 100644
 -            android:textColor="@android:color/white"
 -            android:textSize="16sp"
 -            android:textStyle="bold" />
-+            android:fontFamily="sans-serif-light"
++            android:textStyle="bold"
 +            android:textColor="@color/etesian_list_widget_text_light"
-+            android:textSize="22sp" />
++            android:textSize="18sp" />
      </LinearLayout>
  
 +    <ImageView
@@ -381,13 +398,15 @@ index cefa9fb..f1b817b 100644
      <LinearLayout
          android:layout_width="match_parent"
 diff --git a/app/src/main/res/layout/week_appwidget.xml b/app/src/main/res/layout/week_appwidget.xml
-index 550bbf9..ee4998e 100644
+index 550bbf9..5269b86 100644
 --- a/app/src/main/res/layout/week_appwidget.xml
 +++ b/app/src/main/res/layout/week_appwidget.xml
-@@ -16,6 +16,8 @@
+@@ -15,7 +15,9 @@
+ -->
  <LinearLayout
      xmlns:android="http://schemas.android.com/apk/res/android"
-     android:id="@+id/grid_widget_background"
+-    android:id="@+id/grid_widget_background"
++    android:id="@android:id/background"
 +    android:background="@drawable/etesian_list_widget_light"
 +    android:clipToOutline="true"
      android:layout_width="match_parent"
@@ -411,7 +430,7 @@ index 550bbf9..ee4998e 100644
              android:layout_weight="1"
 -            android:gravity="center"
              android:ellipsize="end"
-+            android:fontFamily="sans-serif-light"
++            android:textStyle="bold"
              android:maxLines="1"
 -            android:textColor="@color/appwidget_month"
 -            android:textSize="16sp"
@@ -437,15 +456,16 @@ index 550bbf9..ee4998e 100644
      <LinearLayout
          android:id="@+id/grid_dow_row"
 diff --git a/app/src/main/res/layout/week_appwidget_preview.xml b/app/src/main/res/layout/week_appwidget_preview.xml
-index 8307d9d..ac8ad47 100644
+index 8307d9d..b1f2f80 100644
 --- a/app/src/main/res/layout/week_appwidget_preview.xml
 +++ b/app/src/main/res/layout/week_appwidget_preview.xml
-@@ -17,29 +17,35 @@
+@@ -17,29 +17,36 @@
      xmlns:android="http://schemas.android.com/apk/res/android"
      android:layout_width="match_parent"
      android:layout_height="match_parent"
 -    android:background="@android:color/white"
 +    android:background="@drawable/etesian_list_widget_light"
++    android:id="@android:id/background"
 +    android:clipToOutline="true"
      android:orientation="vertical">
  
@@ -470,7 +490,7 @@ index 8307d9d..ac8ad47 100644
 -            android:textColor="@android:color/white"
 -            android:textSize="16sp"
 -            android:textStyle="bold" />
-+            android:fontFamily="sans-serif-light"
++            android:textStyle="bold"
 +            android:textColor="@color/etesian_list_widget_text_light"
 +            android:textSize="18sp" />
      </LinearLayout>
