@@ -1,0 +1,282 @@
+diff --git a/app/src/main/java/com/android/calendar/month/MonthWeekEventsView.java b/app/src/main/java/com/android/calendar/month/MonthWeekEventsView.java
+index 8f0c84c..6d960d4 100644
+--- a/app/src/main/java/com/android/calendar/month/MonthWeekEventsView.java
++++ b/app/src/main/java/com/android/calendar/month/MonthWeekEventsView.java
+@@ -588,7 +588,7 @@ public class MonthWeekEventsView extends SimpleWeekView {
+         }
+     }
+ 
+-    // N9 compact month: centred numerals, today / selected rounded squares, event dot below
++    // N9 compact month: centred numerals, today / selected squircles, event dot below
+     private void drawN9CompactDays(Canvas canvas) {
+         if (mDayNumbers == null || mFocusDay == null) {
+             return;
+@@ -613,7 +613,6 @@ public class MonthWeekEventsView extends SimpleWeekView {
+         float baseline = cy - (mN9NumPaint.ascent() + mN9NumPaint.descent()) / 2f;
+         float half = Math.min(Math.min(mWidth / (float) mNumDays, mHeight) / 2f - 2 * density,
+                 textHeight / 2f + 8 * density);
+-        float radius = 6 * density;
+         int color = p.getColor();
+         p.setStyle(Style.FILL);
+         p.setAntiAlias(true);
+@@ -631,11 +630,13 @@ public class MonthWeekEventsView extends SimpleWeekView {
+                 p.setShader(new android.graphics.LinearGradient(0, rf.top, 0, rf.bottom,
+                         mN9TodayTopColor, mN9TodayBottomColor,
+                         android.graphics.Shader.TileMode.CLAMP));
+-                canvas.drawRoundRect(rf, radius, radius, p);
++                canvas.drawPath(com.bompotis.etesian.controls.EtesianControls.squircle(
++                        rf.left, rf.top, rf.right, rf.bottom), p);
+                 p.setShader(null);
+             } else if (day == selectedIndex) {
+                 p.setColor(mN9SelectedColor);
+-                canvas.drawRoundRect(rf, radius, radius, p);
++                canvas.drawPath(com.bompotis.etesian.controls.EtesianControls.squircle(
++                        rf.left, rf.top, rf.right, rf.bottom), p);
+             }
+             mN9NumPaint.setFakeBoldText(isToday);
+             mN9NumPaint.setColor(isToday ? android.graphics.Color.WHITE
+@@ -653,7 +654,7 @@ public class MonthWeekEventsView extends SimpleWeekView {
+         p.setColor(color);
+     }
+ 
+-    // N9: orange rounded square behind today's (white, bold) date number
++    // N9: orange squircle behind today's (white, bold) date number
+     private void drawN9TodayMarker(Canvas canvas, String dayNumber, int numRight, int numBaseline) {
+         float density = getResources().getDisplayMetrics().density;
+         float pad = 4 * density;
+@@ -670,8 +671,8 @@ public class MonthWeekEventsView extends SimpleWeekView {
+         p.setColor(android.graphics.Color.WHITE);
+         p.setShader(new android.graphics.LinearGradient(0, rf.top, 0, rf.bottom,
+                 mN9TodayTopColor, mN9TodayBottomColor, android.graphics.Shader.TileMode.CLAMP));
+-        float radius = 6 * density;
+-        canvas.drawRoundRect(rf, radius, radius, p);
++        canvas.drawPath(com.bompotis.etesian.controls.EtesianControls.squircle(
++                        rf.left, rf.top, rf.right, rf.bottom), p);
+         p.setShader(null);
+         p.setAntiAlias(false);
+         p.setColor(color);
+@@ -699,7 +700,7 @@ public class MonthWeekEventsView extends SimpleWeekView {
+         p.setColor(color);
+     }
+ 
+-    // Draw the "clicked" color on the tapped day (N9: rounded cell in N9 blue)
++    // Draw the "clicked" color on the tapped day (a squircle in N9 blue)
+     private void drawClick(Canvas canvas) {
+         if (mClickedDayIndex != -1) {
+             int alpha = p.getAlpha();
+@@ -707,13 +708,13 @@ public class MonthWeekEventsView extends SimpleWeekView {
+             p.setColor(mClickedDayColor);
+             p.setAlpha(mClickedAlpha);
+             p.setAntiAlias(true);
++            float left = computeDayLeftPosition(mClickedDayIndex), top = mDaySeparatorInnerWidth;
++            float cx = (left + computeDayLeftPosition(mClickedDayIndex + 1)) / 2f, cy = (top + mHeight) / 2f;
++            float half = Math.min(cx - left, cy - top) - inset;
+             android.graphics.RectF rf = new android.graphics.RectF(
+-                    computeDayLeftPosition(mClickedDayIndex) + inset,
+-                    mDaySeparatorInnerWidth + inset,
+-                    computeDayLeftPosition(mClickedDayIndex + 1) - inset,
+-                    mHeight - inset);
+-            float radius = 0.14f * Math.min(rf.width(), rf.height());
+-            canvas.drawRoundRect(rf, radius, radius, p);
++                    cx - half, cy - half, cx + half, cy + half);
++            canvas.drawPath(com.bompotis.etesian.controls.EtesianControls.squircle(
++                        rf.left, rf.top, rf.right, rf.bottom), p);
+             p.setAntiAlias(false);
+             p.setAlpha(alpha);
+         }
+diff --git a/app/src/main/java/com/android/calendar/widget/CalendarWidgetConfigureActivity.kt b/app/src/main/java/com/android/calendar/widget/CalendarWidgetConfigureActivity.kt
+index 93edd26..eab7f6a 100644
+--- a/app/src/main/java/com/android/calendar/widget/CalendarWidgetConfigureActivity.kt
++++ b/app/src/main/java/com/android/calendar/widget/CalendarWidgetConfigureActivity.kt
+@@ -19,7 +19,6 @@ package com.android.calendar.widget
+ import android.appwidget.AppWidgetManager
+ import android.content.Intent
+ import android.database.Cursor
+-import android.graphics.drawable.GradientDrawable
+ import android.os.Bundle
+ import android.provider.CalendarContract.Calendars
+ import android.view.LayoutInflater
+@@ -181,11 +180,8 @@ class CalendarWidgetConfigureActivity : AppCompatActivity() {
+             accountView.text = item.account
+             checkBox.isChecked = item.isChecked
+ 
+-            val drawable = GradientDrawable().apply {
+-                shape = GradientDrawable.OVAL
+-                setColor(item.color)
+-            }
+-            colorView.background = drawable
++            colorView.background = colorView.context.getDrawable(R.drawable.color_picker_swatch)!!.mutate()
++                .apply { setTint(item.color) }
+ 
+             return view
+         }
+diff --git a/app/src/main/res/drawable/circle.xml b/app/src/main/res/drawable/circle.xml
+index abed2ea..fdba4b9 100644
+--- a/app/src/main/res/drawable/circle.xml
++++ b/app/src/main/res/drawable/circle.xml
+@@ -4,7 +4,7 @@
+     android:height="24dp"
+     android:viewportWidth="24"
+     android:viewportHeight="24">
+-    <path
++    <group android:translateX="2" android:translateY="2"><path
+         android:fillColor="#000"
+-        android:pathData="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z" />
++        android:pathData="M20.00,10.00 L19.96,8.01 L19.84,6.74 L19.65,5.68 L19.37,4.74 L19.02,3.90 L18.60,3.16 L18.09,2.49 L17.51,1.91 L16.84,1.40 L16.10,0.98 L15.26,0.63 L14.32,0.35 L13.26,0.16 L11.99,0.04 L10.00,0.00 L8.01,0.04 L6.74,0.16 L5.68,0.35 L4.74,0.63 L3.90,0.98 L3.16,1.40 L2.49,1.91 L1.91,2.49 L1.40,3.16 L0.98,3.90 L0.63,4.74 L0.35,5.68 L0.16,6.74 L0.04,8.01 L0.00,10.00 L0.04,11.99 L0.16,13.26 L0.35,14.32 L0.63,15.26 L0.98,16.10 L1.40,16.84 L1.91,17.51 L2.49,18.09 L3.16,18.60 L3.90,19.02 L4.74,19.37 L5.68,19.65 L6.74,19.84 L8.01,19.96 L10.00,20.00 L11.99,19.96 L13.26,19.84 L14.32,19.65 L15.26,19.37 L16.10,19.02 L16.84,18.60 L17.51,18.09 L18.09,17.51 L18.60,16.84 L19.02,16.10 L19.37,15.26 L19.65,14.32 L19.84,13.26 L19.96,11.99 Z" /></group>
+ </vector>
+diff --git a/app/src/main/res/drawable/circle_outline.xml b/app/src/main/res/drawable/circle_outline.xml
+index b3f3553..d2b84ca 100644
+--- a/app/src/main/res/drawable/circle_outline.xml
++++ b/app/src/main/res/drawable/circle_outline.xml
+@@ -6,5 +6,6 @@
+     android:viewportHeight="24">
+     <path
+         android:fillColor="#000"
+-        android:pathData="M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z" />
++        android:fillType="evenOdd"
++        android:pathData="M22.00,12.00 L21.96,10.01 L21.84,8.74 L21.65,7.68 L21.37,6.74 L21.02,5.90 L20.60,5.16 L20.09,4.49 L19.51,3.91 L18.84,3.40 L18.10,2.98 L17.26,2.63 L16.32,2.35 L15.26,2.16 L13.99,2.04 L12.00,2.00 L10.01,2.04 L8.74,2.16 L7.68,2.35 L6.74,2.63 L5.90,2.98 L5.16,3.40 L4.49,3.91 L3.91,4.49 L3.40,5.16 L2.98,5.90 L2.63,6.74 L2.35,7.68 L2.16,8.74 L2.04,10.01 L2.00,12.00 L2.04,13.99 L2.16,15.26 L2.35,16.32 L2.63,17.26 L2.98,18.10 L3.40,18.84 L3.91,19.51 L4.49,20.09 L5.16,20.60 L5.90,21.02 L6.74,21.37 L7.68,21.65 L8.74,21.84 L10.01,21.96 L12.00,22.00 L13.99,21.96 L15.26,21.84 L16.32,21.65 L17.26,21.37 L18.10,21.02 L18.84,20.60 L19.51,20.09 L20.09,19.51 L20.60,18.84 L21.02,18.10 L21.37,17.26 L21.65,16.32 L21.84,15.26 L21.96,13.99 Z M20.00,12.00 L19.97,10.41 L19.87,9.39 L19.72,8.54 L19.50,7.79 L19.22,7.12 L18.88,6.53 L18.47,6.00 L18.00,5.53 L17.47,5.12 L16.88,4.78 L16.21,4.50 L15.46,4.28 L14.61,4.13 L13.59,4.03 L12.00,4.00 L10.41,4.03 L9.39,4.13 L8.54,4.28 L7.79,4.50 L7.12,4.78 L6.53,5.12 L6.00,5.53 L5.53,6.00 L5.12,6.53 L4.78,7.12 L4.50,7.79 L4.28,8.54 L4.13,9.39 L4.03,10.41 L4.00,12.00 L4.03,13.59 L4.13,14.61 L4.28,15.46 L4.50,16.21 L4.78,16.88 L5.12,17.47 L5.53,18.00 L6.00,18.47 L6.53,18.88 L7.12,19.22 L7.79,19.50 L8.54,19.72 L9.39,19.87 L10.41,19.97 L12.00,20.00 L13.59,19.97 L14.61,19.87 L15.46,19.72 L16.21,19.50 L16.88,19.22 L17.47,18.88 L18.00,18.47 L18.47,18.00 L18.88,17.47 L19.22,16.88 L19.50,16.21 L19.72,15.46 L19.87,14.61 L19.97,13.59 Z" />
+ </vector>
+diff --git a/app/src/main/res/drawable/color_picker_swatch.xml b/app/src/main/res/drawable/color_picker_swatch.xml
+index db71091..18fdca4 100644
+--- a/app/src/main/res/drawable/color_picker_swatch.xml
++++ b/app/src/main/res/drawable/color_picker_swatch.xml
+@@ -13,4 +13,9 @@
+      See the License for the specific language governing permissions and
+      limitations under the License.
+ -->
+-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval"  />
+\ No newline at end of file
++<!-- the design system's squircle; ColorStateDrawable gives it the calendar's colour -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="48dp" android:height="48dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF"
++        android:pathData="M24.00,12.00 L23.95,9.61 L23.81,8.09 L23.58,6.81 L23.25,5.69 L22.83,4.69 L22.31,3.79 L21.71,2.99 L21.01,2.29 L20.21,1.69 L19.31,1.17 L18.31,0.75 L17.19,0.42 L15.91,0.19 L14.39,0.05 L12.00,0.00 L9.61,0.05 L8.09,0.19 L6.81,0.42 L5.69,0.75 L4.69,1.17 L3.79,1.69 L2.99,2.29 L2.29,2.99 L1.69,3.79 L1.17,4.69 L0.75,5.69 L0.42,6.81 L0.19,8.09 L0.05,9.61 L0.00,12.00 L0.05,14.39 L0.19,15.91 L0.42,17.19 L0.75,18.31 L1.17,19.31 L1.69,20.21 L2.29,21.01 L2.99,21.71 L3.79,22.31 L4.69,22.83 L5.69,23.25 L6.81,23.58 L8.09,23.81 L9.61,23.95 L12.00,24.00 L14.39,23.95 L15.91,23.81 L17.19,23.58 L18.31,23.25 L19.31,22.83 L20.21,22.31 L21.01,21.71 L21.71,21.01 L22.31,20.21 L22.83,19.31 L23.25,18.31 L23.58,17.19 L23.81,15.91 L23.95,14.39 Z" />
++</vector>
+diff --git a/app/src/main/res/drawable/month_widget_today_circle.xml b/app/src/main/res/drawable/month_widget_today_circle.xml
+index 7c0c41a..4399f4b 100644
+--- a/app/src/main/res/drawable/month_widget_today_circle.xml
++++ b/app/src/main/res/drawable/month_widget_today_circle.xml
+@@ -3,11 +3,9 @@
+   Copyright (C) 2026 The Etar Project
+   Licensed under the Apache License, Version 2.0
+ -->
+-<shape xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:shape="rectangle">
+-    <corners android:radius="6dp" />
+-    <solid android:color="@color/colorPrimary" />
+-    <size
+-        android:width="24dip"
+-        android:height="24dip" />
+-</shape>
++<!-- the design system's squircle -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="@color/colorPrimary"
++        android:pathData="M24.00,12.00 L23.95,9.61 L23.81,8.09 L23.58,6.81 L23.25,5.69 L22.83,4.69 L22.31,3.79 L21.71,2.99 L21.01,2.29 L20.21,1.69 L19.31,1.17 L18.31,0.75 L17.19,0.42 L15.91,0.19 L14.39,0.05 L12.00,0.00 L9.61,0.05 L8.09,0.19 L6.81,0.42 L5.69,0.75 L4.69,1.17 L3.79,1.69 L2.99,2.29 L2.29,2.99 L1.69,3.79 L1.17,4.69 L0.75,5.69 L0.42,6.81 L0.19,8.09 L0.05,9.61 L0.00,12.00 L0.05,14.39 L0.19,15.91 L0.42,17.19 L0.75,18.31 L1.17,19.31 L1.69,20.21 L2.29,21.01 L2.99,21.71 L3.79,22.31 L4.69,22.83 L5.69,23.25 L6.81,23.58 L8.09,23.81 L9.61,23.95 L12.00,24.00 L14.39,23.95 L15.91,23.81 L17.19,23.58 L18.31,23.25 L19.31,22.83 L20.21,22.31 L21.01,21.71 L21.71,21.01 L22.31,20.21 L22.83,19.31 L23.25,18.31 L23.58,17.19 L23.81,15.91 L23.95,14.39 Z" />
++</vector>
+diff --git a/app/src/main/res/drawable/month_widget_today_circle_black.xml b/app/src/main/res/drawable/month_widget_today_circle_black.xml
+index 7c0c41a..4399f4b 100644
+--- a/app/src/main/res/drawable/month_widget_today_circle_black.xml
++++ b/app/src/main/res/drawable/month_widget_today_circle_black.xml
+@@ -3,11 +3,9 @@
+   Copyright (C) 2026 The Etar Project
+   Licensed under the Apache License, Version 2.0
+ -->
+-<shape xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:shape="rectangle">
+-    <corners android:radius="6dp" />
+-    <solid android:color="@color/colorPrimary" />
+-    <size
+-        android:width="24dip"
+-        android:height="24dip" />
+-</shape>
++<!-- the design system's squircle -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="@color/colorPrimary"
++        android:pathData="M24.00,12.00 L23.95,9.61 L23.81,8.09 L23.58,6.81 L23.25,5.69 L22.83,4.69 L22.31,3.79 L21.71,2.99 L21.01,2.29 L20.21,1.69 L19.31,1.17 L18.31,0.75 L17.19,0.42 L15.91,0.19 L14.39,0.05 L12.00,0.00 L9.61,0.05 L8.09,0.19 L6.81,0.42 L5.69,0.75 L4.69,1.17 L3.79,1.69 L2.99,2.29 L2.29,2.99 L1.69,3.79 L1.17,4.69 L0.75,5.69 L0.42,6.81 L0.19,8.09 L0.05,9.61 L0.00,12.00 L0.05,14.39 L0.19,15.91 L0.42,17.19 L0.75,18.31 L1.17,19.31 L1.69,20.21 L2.29,21.01 L2.99,21.71 L3.79,22.31 L4.69,22.83 L5.69,23.25 L6.81,23.58 L8.09,23.81 L9.61,23.95 L12.00,24.00 L14.39,23.95 L15.91,23.81 L17.19,23.58 L18.31,23.25 L19.31,22.83 L20.21,22.31 L21.01,21.71 L21.71,21.01 L22.31,20.21 L22.83,19.31 L23.25,18.31 L23.58,17.19 L23.81,15.91 L23.95,14.39 Z" />
++</vector>
+diff --git a/app/src/main/res/drawable/month_widget_today_circle_dark.xml b/app/src/main/res/drawable/month_widget_today_circle_dark.xml
+index 7c0c41a..4399f4b 100644
+--- a/app/src/main/res/drawable/month_widget_today_circle_dark.xml
++++ b/app/src/main/res/drawable/month_widget_today_circle_dark.xml
+@@ -3,11 +3,9 @@
+   Copyright (C) 2026 The Etar Project
+   Licensed under the Apache License, Version 2.0
+ -->
+-<shape xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:shape="rectangle">
+-    <corners android:radius="6dp" />
+-    <solid android:color="@color/colorPrimary" />
+-    <size
+-        android:width="24dip"
+-        android:height="24dip" />
+-</shape>
++<!-- the design system's squircle -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="@color/colorPrimary"
++        android:pathData="M24.00,12.00 L23.95,9.61 L23.81,8.09 L23.58,6.81 L23.25,5.69 L22.83,4.69 L22.31,3.79 L21.71,2.99 L21.01,2.29 L20.21,1.69 L19.31,1.17 L18.31,0.75 L17.19,0.42 L15.91,0.19 L14.39,0.05 L12.00,0.00 L9.61,0.05 L8.09,0.19 L6.81,0.42 L5.69,0.75 L4.69,1.17 L3.79,1.69 L2.99,2.29 L2.29,2.99 L1.69,3.79 L1.17,4.69 L0.75,5.69 L0.42,6.81 L0.19,8.09 L0.05,9.61 L0.00,12.00 L0.05,14.39 L0.19,15.91 L0.42,17.19 L0.75,18.31 L1.17,19.31 L1.69,20.21 L2.29,21.01 L2.99,21.71 L3.79,22.31 L4.69,22.83 L5.69,23.25 L6.81,23.58 L8.09,23.81 L9.61,23.95 L12.00,24.00 L14.39,23.95 L15.91,23.81 L17.19,23.58 L18.31,23.25 L19.31,22.83 L20.21,22.31 L21.01,21.71 L21.71,21.01 L22.31,20.21 L22.83,19.31 L23.25,18.31 L23.58,17.19 L23.81,15.91 L23.95,14.39 Z" />
++</vector>
+diff --git a/app/src/main/res/values-night/themes.xml b/app/src/main/res/values-night/themes.xml
+index 085ac3d..ee940b8 100644
+--- a/app/src/main/res/values-night/themes.xml
++++ b/app/src/main/res/values-night/themes.xml
+@@ -9,6 +9,12 @@
+         <item name="colorPrimary">@color/colorAccent</item>
+         <item name="colorOnPrimary">@android:color/white</item>
+         <item name="colorSecondaryContainer">@color/colorSecondaryContainer</item>
++        <item name="colorPrimaryContainer">@color/colorSecondaryContainer</item>
++        <item name="colorOnPrimaryContainer">@color/n9_text</item>
++        <item name="colorTertiaryContainer">@color/colorSecondaryContainer</item>
++        <item name="colorOnTertiaryContainer">@color/n9_text</item>
++        <item name="colorSurfaceContainerHighest">@color/n9_day_row</item>
++        <item name="materialCalendarTheme">@style/N9DatePicker</item>
+         <!-- N9 Etesian "blanco" light palette -->
+         <item name="android:colorBackground">@color/n9_theme_bg</item>
+         <item name="android:windowBackground">@color/n9_theme_bg</item>
+diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
+index 49e9417..ec72085 100644
+--- a/app/src/main/res/values/themes.xml
++++ b/app/src/main/res/values/themes.xml
+@@ -3,11 +3,40 @@
+ <resources>
+ 
+     <!-- Base application theme. -->
++    <!-- The date picker marks its days with squircles (as near as Material's shapes come), not circles. -->
++    <style name="N9DatePicker" parent="ThemeOverlay.Material3.MaterialCalendar">
++        <item name="materialCalendarStyle">@style/N9DatePicker.Calendar</item>
++    </style>
++    <style name="N9DatePicker.Shape" parent="">
++        <item name="cornerFamily">rounded</item>
++        <item name="cornerSize">38%</item>
++    </style>
++    <style name="N9DatePicker.Calendar" parent="Widget.Material3.MaterialCalendar">
++        <item name="dayStyle">@style/N9DatePicker.Day</item>
++        <item name="daySelectedStyle">@style/N9DatePicker.DaySelected</item>
++        <item name="dayTodayStyle">@style/N9DatePicker.DayToday</item>
++    </style>
++    <style name="N9DatePicker.Day" parent="Widget.Material3.MaterialCalendar.Day">
++        <item name="itemShapeAppearance">@style/N9DatePicker.Shape</item>
++    </style>
++    <style name="N9DatePicker.DaySelected" parent="Widget.Material3.MaterialCalendar.Day.Selected">
++        <item name="itemShapeAppearance">@style/N9DatePicker.Shape</item>
++    </style>
++    <style name="N9DatePicker.DayToday" parent="Widget.Material3.MaterialCalendar.Day.Today">
++        <item name="itemShapeAppearance">@style/N9DatePicker.Shape</item>
++    </style>
++
+     <style name="BaseTheme" parent="Theme.Material3.Light.NoActionBar">
+         <item name="colorAccent">@color/colorAccent</item>
+         <item name="colorPrimary">@color/colorAccent</item>
+         <item name="colorOnPrimary">@android:color/white</item>
+         <item name="colorSecondaryContainer">@color/colorSecondaryContainer</item>
++        <item name="colorPrimaryContainer">@color/colorSecondaryContainer</item>
++        <item name="colorOnPrimaryContainer">@color/n9_text</item>
++        <item name="colorTertiaryContainer">@color/colorSecondaryContainer</item>
++        <item name="colorOnTertiaryContainer">@color/n9_text</item>
++        <item name="colorSurfaceContainerHighest">@color/n9_day_row</item>
++        <item name="materialCalendarTheme">@style/N9DatePicker</item>
+         <!-- N9 Etesian "blanco" light palette -->
+         <item name="android:colorBackground">@color/n9_theme_bg</item>
+         <item name="android:windowBackground">@color/n9_theme_bg</item>
